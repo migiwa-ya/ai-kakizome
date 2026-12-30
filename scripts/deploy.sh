@@ -6,5 +6,5 @@ cd "$ROOT"
 [ -z "$(git status --porcelain)" ] || { echo '記録していない変更があります。先に git で記録してください' >&2; exit 1; }
 npm test
 CI=1 scripts/cf.sh deploy
-sleep 30 # 直後は、前の版が混ざって返ることがある
+node scripts/wait-live.mjs "$KAKIZOME_URL"
 CHECK="$KAKIZOME_URL" node test/all.mjs
