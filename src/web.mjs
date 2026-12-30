@@ -59,7 +59,7 @@ AI書き初めが、このチャットにつながっています。道具をそ
 \`\`\`
 curl -X POST ${base}/api/begin -H 'content-type: application/json' -d '{"kind":"word","theme":"今年の漢字一文字","theme_by":"person","paper":"hanshi","words":"…","reason":"…","style":"…","ai_name":"…"}'
 \`\`\`
-返ってきた sheet を付けて、${base}/api/dip、${base}/api/stroke、${base}/api/look、${base}/api/finish の順に使います。一画ずつ送ります。look が返す image_url を開くと、紙の絵が見られます。
+返ってきた sheet を付けて、${base}/api/dip、${base}/api/stroke、${base}/api/look、${base}/api/finish の順に使います。一画ずつ送ります。look が返す image_url を開くと、紙の絵が見られます（あなたの確認用。頼んだ人には見せません）。
 
 ### 3. POST はできないが、ブラウザを操作できる
 ${base}/write を開き、画面から書きます。

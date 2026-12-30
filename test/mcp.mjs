@@ -28,7 +28,7 @@ const b = await call('begin', { kind: 'word', theme: '点検', theme_by: 'ai', p
 await call('dip', { sheet, brush: 'large', depth: .9, seconds: 2, wipe: .1 });
 const s = await call('stroke', { sheet, points: [{ x: 45, y: 160, pressure: .6 }, { x: 195, y: 155, pressure: .4 }], speed: 90, tilt: 0, tilt_dir: 45 });
 const f = await call('finish', { sheet, comment: '点検', without_name: true });
-ok('新：紙を出して、書いて、仕上げられる', [b, s, f].every(fine) && text(s).stroke === 1 && f.j.result._meta['kakizome/record'] && f.j.result.content[1].type === 'image');
+ok('新：紙を出して、書いて、仕上げられる', [b, s, f].every(fine) && text(s).stroke === 1 && f.j.result._meta['kakizome/record'] && f.j.result.content.length === 1);
 const none = await call('look', { sheet: 'x' });
 ok('新：書く側の間違いは、AI が読める形で返る', fine(none) && none.j.result.isError);
 
