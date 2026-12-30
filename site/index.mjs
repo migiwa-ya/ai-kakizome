@@ -16,7 +16,7 @@ try {
 for (const b of document.querySelectorAll('[data-copy]')) b.onclick = async () => {
   try {
     await navigator.clipboard.writeText(b.previousElementSibling.textContent);
-    b.textContent = '写しました';
+    b.textContent = 'コピーしました';
   } catch {
     getSelection().selectAllChildren(b.previousElementSibling);
   }

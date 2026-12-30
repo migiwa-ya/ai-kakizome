@@ -5,6 +5,7 @@
   --paper:#f7f4ec;
   --shu:#c5361f;
   --dim:#aeb9cc;
+  --kin:#f2c46b;
   --line:#ffffff24;
   --min:"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Harano Aji Mincho",serif;
 }
@@ -88,6 +89,7 @@ button.sub {
 }
 .side h2 {
   font-size:18px;
+  color:var(--kin);
   margin:22px 0 4px;
 }
 .side p {
@@ -122,9 +124,15 @@ button.sub {
   font-size:clamp(38px,8vw,68px);
   margin:0 0 8px;
 }
+.doc h1 {
+  color:#fff;
+}
 .doc h2 {
-  font-size:24px;
-  margin:52px 0 10px;
+  font-size:26px;
+  color:var(--kin);
+  margin:56px 0 12px;
+  padding-top:22px;
+  border-top:1px solid var(--line);
 }
 .doc li {
   margin:6px 0;
@@ -207,5 +215,6 @@ dd {
 }
 
 .doc summary {
-  cursor: pointer;
+  cursor:pointer;
+  color:var(--kin);
 }
