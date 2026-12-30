@@ -65,7 +65,8 @@ function split(W, S) {
   return row.get(N)?.p;
 }
 // 読める字は 4.1 以下、崩れた字は 6.1 以上だった（2026-12-30 に手元の作品で測った）。かなは崩しても読めるので、ゆるくする
-const LIMIT = (c, loose) => /[ぁ-ヿ]/.test(c) ? 7.5 : loose ? 5.8 : 4.5; // loose は草書と行書。Opus の読める草書は 5.5 まで、崩れた字は 5.9 からだった
+const SOFT = /[ぁ-ヿ0-9A-Za-z]/;
+const LIMIT = (c, loose) => SOFT.test(c) ? 7.5 : loose ? 5.8 : 4.5; // loose は草書と行書。Opus の読める草書は 5.5 まで、崩れた字は 5.9 からだった
 // words と、書いた画（[[x,y],…] の並び）から、形の離れた字を返す
 export function check(text, S, loose) {
   const C = [...text].filter(c => !/[\s、。！？・「」]/.test(c));
@@ -73,13 +74,28 @@ export function check(text, S, loose) {
   const W = C.map(ref), p = S.length < C.length ? null : split(W, S);
   if (!p) return [];
   return C.map((c, k) => {
-    const T = S.slice(...p[k]), e = [], w = [], g = gap(W[k], T, 6, true, e, w), far = v => v.map(q => q.length > 3 ? q.reduce((a, b) => a + b, 0) / q.length : 0), need = far(e), extra = far(w), one = loose ? 18 : 12, kanji = !/[ぁ-ヿ]/.test(c);
-    return { char: c, gap: Math.round(g.d * 10) / 10, wrote: T.length, need: W[k].length, off: g.d > LIMIT(c, loose) || kanji && Math.max(...need, ...extra) > one, extra: extra.map((v, i) => v > 9 ? i + 1 : 0).filter(Boolean), bad: e.map(v => v.reduce((a, b) => a + b, 0) / v.length).map((v, i) => v > 6 ? i + 1 : 0).filter(Boolean), way: W[k].map(words), bones: bones(W[k]) };
+    const T = S.slice(...p[k]), e = [], w = [], g = gap(W[k], T, 6, true, e, w), far = v => v.map(q => q.length > 3 ? q.reduce((a, b) => a + b, 0) / q.length : 0), need = far(e), extra = far(w), one = loose ? 18 : 12, kanji = !SOFT.test(c);
+    // 画の数が合うとき、長い画の両端が、書いたどの画の両端からも遠ければ、付く所が違う（つなげた画は数が合わないので、見ない）
+    const N = T.map(s => s.map(q => [(q[0] - g.f.dx) / g.f.x, (q[1] - g.f.dy) / g.f.y])), at = (a, b) => hyp(a[0] - b[0], a[1] - b[1]), long = s => s.slice(1).reduce((a, q, i) => a + at(q, s[i]), 0) > 18;
+    const ends = W[k].map(s => long(s) ? Math.min(...N.map(t => Math.min(Math.max(at(s[0], t[0]), at(s.at(-1), t.at(-1))), Math.max(at(s[0], t.at(-1)), at(s.at(-1), t[0]))))) : 0);
+    const loosened = kanji && !loose && T.length === W[k].length ? ends.map(v => v > 26) : [];
+    return { char: c, gap: Math.round(g.d * 10) / 10, wrote: T.length, need: W[k].length, off: c !== 'ー' && g.d > LIMIT(c, loose) || kanji && Math.max(...need, ...extra) > one || loosened.some(Boolean), extra: extra.map((v, i) => v > 9 ? i + 1 : 0).filter(Boolean), bad: e.map(v => v.reduce((a, b) => a + b, 0) / v.length).map((v, i) => v > 6 || loosened[i] ? i + 1 : 0).filter(Boolean), way: W[k].map(words), bones: bones(W[k]) };
   });
 }
 export const strokesOf = r => { let b; const o = []; for (const q of r.ops) { if (q.op === 'dip') b = q.brush; else if (q.op === 'stroke' && b !== 'small') o.push(q.points.map(v => [v[0], v[1]])); } return o; };
 // 骨組みを 0〜100 の枠にする。なぞれないよう、細かい所は落とす
 const bones = R => { const [a, b, c, d] = box(R), m = Math.max(c - a, d - b, 1), n = v => Math.round(v / m * 25) * 4; return R.map(s => s.map(q => [n(q[0] - a), n(q[1] - b)])); };
+// 小筆で書く名前の骨組みを、紙の左側に縦に並べ、mm の座標で返す。小さいので、こちらは位置まで決めて渡す
+export function nameGuide(name, { w, h }) {
+  const C = [...name].filter(c => c.trim()), top = h * .5, step = Math.min(24, h * .44 / C.length), size = Math.min(step * .86, w * .08), x0 = w * .1 - size / 2;
+  return C.map((c, i) => {
+    let R = ref(c);
+    if (!R) return { char: c };
+    if (c === 'ー') R = [[[52, 14], [50, 94]]]; // 縦書きの長音
+    const u = v => Math.round(v * 10) / 10;
+    return { char: c, strokes: R.map(s => s.map(q => [u(x0 + q[0] / 109 * size), u(top + i * step + q[1] / 109 * size)])) };
+  });
+}
 // 記録 r の字を調べ、形の離れた字があれば、AI に渡す説明を返す。なければ null
 export function advise(r, whole) {
   if ((r.kind || 'word') !== 'word') return null;
@@ -87,10 +103,10 @@ export function advise(r, whole) {
   if (!whole && S.length < n) return null; // まだ書いている途中
   const v = check(r.words, S, /草書|行書|崩し|一筆/.test(r.style))?.filter(q => q.off);
   if (!v?.length) return null;
-  const again = { kind: 'word', theme: r.theme, theme_by: r.theme_by, paper: r.paper, words: r.words, ai_name: r.ai_name };
+  const again = { kind: 'word', theme: r.theme, theme_by: r.theme_by, paper: r.paper, words: r.words, ai_name: r.ai_name, ...(r.signature ? { signature: r.signature } : {}) };
   return {
     message: '次の字は、書いた線の形が、その字の骨組みから大きく離れています。別の字に見えるか、読めないおそれがあります。begin で新しい紙を出し、同じ言葉を書き直してください（begin には next_begin の値に、reason と新しい style を足して渡します）。',
-    how: 'bones は、その字の画ごとの骨です。左上を 0,0、右下を 100,100 とした枠の中で、線の中心が通る点を順に並べてあります。守るのは、画の順番、折れる所、画どうしが付くか離れるか、ほかの画の上下左右のどちら側にあるか、だけです。strokes_far は、骨の何画目が書けていないか、wrong_strokes は、あなたの書いた何画目が、この字にない所にあるか、です。長さ、角度、間隔、位置、大きさは、お手本ではありません。このままなぞると、だれが書いても同じ、退屈な字になります。\n書く前に、この言葉と、あなたの性格（頼んだ人が決めた性格や口調があれば、それ）に合う「崩し」を決めて、begin の style に具体的に書いてください。(1) 主役の一画を1つ選び、骨の1.5倍以上に伸ばすか、紙の端まで払う。(2) 太い画と細い画の差を、3倍以上つける。(3) さらに1つ以上：字全体を傾ける、縦長か横長につぶす、部分ごとに大小をつける、中心をずらす、画をつなげる、角ばらせる、丸める、墨をつけずにかすれさせる、など。\nそのうえで、骨の点を自分で動かして、紙の座標（mm）を決めて書いてください。',
+    how: 'bones は、その字の画ごとの骨です。左上を 0,0、右下を 100,100 とした枠の中で、線の中心が通る点を順に並べてあります。守るのは、画の順番、折れる所、画どうしが付くか離れるか、ほかの画の上下左右のどちら側にあるか、だけです。strokes_far は、骨の何画目が書けていないか、wrong_strokes は、あなたの書いた何画目が、この字にない所にあるか、です。長さ、角度、間隔、位置、大きさは、お手本ではありません。このままなぞると、だれが書いても同じ、退屈な字になります。\n書く前に、この言葉と、あなたの性格（頼んだ人が決めた性格や口調があれば、それ）に合う「崩し」を決めて、begin の style に具体的に書いてください。(1) 主役の一画を1つ選び、骨の1.5倍以上に伸ばすか、紙の端まで払う。(2) 太い画と細い画の差を、3倍以上つける。(3) さらに1つ以上：字全体を傾ける、縦長か横長につぶす、部分ごとに大小をつける、中心をずらす、画をつなげる、角ばらせる、丸める、墨をつけずにかすれさせる、など。\nそのうえで、骨の点を自分で動かして、紙の座標（mm）を決めて書いてください。並んだ画の間隔は、線の太さの1.5倍より広く取ります。狭いと、くっついて潰れます。画の多い字は、字を大きくするか、細い筆にします。',
     next_begin: again,
     chars: v.map(q => ({ char: q.char, strokes_written: q.wrote, strokes_needed: q.need, strokes_far: q.bad, wrong_strokes: q.extra, way: q.way, bones: q.bones }))
   };

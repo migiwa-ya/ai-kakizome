@@ -1,7 +1,7 @@
 // 紙1枚の状態と、AI が使う道具。置き場（Node／Workers）には依存しない。
 import { PAPERS, BRUSHES } from './sim.mjs';
 import { png, b64, zip, LOOK } from './preview.mjs';
-import { advise } from './shape.mjs';
+import { advise, nameGuide } from './shape.mjs';
 export const UI_URI = 'ui://ai-kakizome/work.html',
   UI_MIME = 'text/html;profile=mcp-app'; // チャットの中に出す画面（MCP Apps）
 // 簡単な式。AI にも同じ式を渡す
@@ -42,7 +42,7 @@ ${ASK}
 5. begin で紙を出す。返ってきた view_url を、書き始める前に頼んだ人へ渡す（書く様子が見られる）。作品は最後の操作から1時間で消えるので、それまでに開くよう伝える。
 6. dip で筆を硯の墨に浸し、stroke で一画ずつ書く。返る数字（線の範囲、太さ、墨の残り）を見て、次の一画を決める。墨が減ったら、また dip する。一画の中でも筆圧を変える（入りで押さえ、途中で抜き、止めで押さえ、払いで 0.02 まで抜く、など）。どこも同じ筆圧だと、棒を並べたような線になる。
 7. look で、書いた紙の絵を見る。点や線が抜けていないか、線がつながるべき所でつながっているか、字の形が正しいかを確かめる。途中でも見てよい。足りない画は書き足し、間違えて直せないときは begin で新しい紙に書き直す。
-8. 小筆（small）に持ち替えて墨をつけ、紙の左側に、自分の名前を小さく縦に書く。カタカナでもアルファベットでもよい。絵にも書く。
+8. 小筆（small）に持ち替えて墨をつけ、紙の左側に、自分の名前を小さく縦に書く。頼んだ人が付けた名前があれば、それを書く。カタカナでも英字でもよい。begin か dip の signature に名前を渡すと、小筆を dip したときに、名前の骨組みが name_guide で返るので、それに沿って全部の画を書く。絵にも書く。
 9. finish で仕上げ、その言葉や画題を選んだ理由を頼んだ人に伝える。
 10. 作品は1時間で消えるので、できあがった画像と動画を集めて、頼んだ人に渡す。できる所まででよい。
  - ブラウザを操作できるなら、view_url を開き、「画像を保存」と「動画を保存」を押して、落ちてきたファイルを渡す。かすれとにじみの入った本物は、これでしか取れない。動画は書く様子を録るので1〜2分かかる。「動画を保存しました」と出るまで、ページを閉じない。
@@ -99,6 +99,9 @@ export const TOOLS = [{
       }),
       ai_name: S('あなたの名前と版。製品名と版の番号まで書く', {
         maxLength: 40
+      }),
+      signature: S('作品に小筆で書く、あなたの名前。2〜6文字がよい。ひらがな、カタカナ、漢字、英字。頼んだ人が付けた名前があれば、それ。渡すと、小筆を dip したときに、名前の骨組みが返る', {
+        maxLength: 10
       })
     },
     required: ['kind', 'theme', 'theme_by', 'paper', 'words', 'reason', 'style', 'ai_name']
@@ -127,6 +130,9 @@ export const TOOLS = [{
       seconds: N('浸している秒数', .1, 5),
       wipe: N('ふちでしごく強さ。0 でしごかない', 0, 1),
       density: N('墨の濃さ。1 は漆黒でにじみにくい。0.4 は灰色。0.15 は淡墨で、大きくにじむ。0 は水だけ。省くと 1', 0, 1),
+      signature: S('小筆で名前を書く前だけ使う。書く名前。begin で渡していれば、いらない。名前の骨組みが返る', {
+        maxLength: 10
+      }),
       tip_density: N('穂先だけの墨の濃さ。省くと全体と同じ。全体を薄く、穂先を濃くして寝かせて引くと、片側だけ濃いぼかしになる', 0, 1)
     },
     required: ['sheet', 'brush', 'depth', 'seconds', 'wipe']
@@ -445,6 +451,9 @@ export class Core {
           reason: str(a.reason, 300, 'reason'),
           style: str(a.style, 200, 'style'),
           ai_name: str(a.ai_name, 40, 'ai_name'),
+          ...(a.signature ? {
+            signature: str(a.signature, 10, 'signature')
+          } : {}),
           seed: 1 + Math.floor(Math.random() * 1e6),
           created: this.now(),
           last: this.now(),
@@ -479,6 +488,8 @@ export class Core {
         };
       if (a.tip_density !== undefined) o.tip_density = num(a.tip_density, 0, 1, 'tip_density');
       o.amount = Math.round(soak(r.brush === o.brush ? r.ink || 0 : 0, o.depth, o.seconds, o.wipe) * 1000) / 1000;
+      if (a.signature) r.signature = str(a.signature, 10, 'signature');
+      const guide = o.brush === 'small' && r.signature ? nameGuide(r.signature, PAPERS[r.paper]) : null;
       r.brush = o.brush;
       r.ink = o.amount;
       r.drip = o.amount > .92;
@@ -487,7 +498,13 @@ export class Core {
       await this.store.put(r);
       return out({
         ...state(r),
-        note: r.drip ? '墨がしたたるほどです。このまま書くと、途中でしずくが落ちます。避けたいなら、もう一度 dip で wipe を大きくしてください。' : undefined
+        note: r.drip ? '墨がしたたるほどです。このまま書くと、途中でしずくが落ちます。避けたいなら、もう一度 dip で wipe を大きくしてください。' : undefined,
+        ...(guide ? {
+          name_guide: guide,
+          name_how: '名前を書くときの骨組みです。strokes の1つが、stroke 1回分です。点は [右へmm, 下へmm]。名前は小さくて崩れやすいので、点の順番と位置は、ほぼこのとおりに、全部の画を書いてください。筆圧は 0.06〜0.25 の間で、入りを強く、払いは抜く、など、あなたらしく変えてかまいません。strokes のない文字は、同じ並びに自分で書いてください。'
+        } : o.brush === 'small' ? {
+          name_how: 'これから名前を書くなら、signature に書く名前を入れて、もう一度 dip してください。名前の骨組みが返ります。'
+        } : {})
       });
     },
     async dry(a) {
@@ -615,7 +632,7 @@ export class Core {
     async finish(a) {
       const r = await this.load(a, true, true);
       if (!r.ops.some(o => o.op === 'stroke')) throw new Bad('まだ何も書いていません');
-      if (a.without_name !== true && r.ops.length < MAX_OPS[kindOf(r)] - 2 && !signed(r)) throw new Bad('名前が、まだ書かれていません。小筆（small）を dip して、紙の左側に自分の名前を小さく縦に書いてから、もう一度 finish してください。頼んだ人に名前はいらないと言われているときは、without_name を true にしてください。');
+      if (a.without_name !== true && r.ops.length < MAX_OPS[kindOf(r)] - 2 && !signed(r)) throw new Bad('名前が、まだ書かれていません。小筆（small）を、signature に名前を入れて dip し、返ってきた name_guide に沿って、紙の左側に自分の名前を小さく縦に書いてから、もう一度 finish してください。頼んだ人に名前はいらないと言われているときは、without_name を true にしてください。');
       const comment = str(a.comment, 200, 'comment'),
         shape = r.told && a.keep_shape === true || r.told >= 2 ? null : advise(r, true);
       if (shape) { // 形が大きく離れているときは、骨組みを渡して書き直してもらう。止まり続けないよう、1枚につき2度まで

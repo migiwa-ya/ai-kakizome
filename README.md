@@ -23,7 +23,7 @@ npm run deploy         # 点検してから Cloudflare に公開し、公開先�
 | `src/core.mjs` | AI への説明、道具、入力の検査 |
 | `src/mcp.mjs` | MCP の受け答え。2026-07-28 の仕様と、それより前の仕様（2025-03-26〜2025-11-25）の両方 |
 | `src/shape.mjs` | 書いた線を字の骨組みと比べ、大きく崩れた字だけ、骨組みを渡して書き直してもらう |
-| `src/kanji.json` | 字の骨組み（6,602字）。`scripts/kanji.py` で KanjiVG から作る |
+| `src/kanji.json` | 字の骨組み（6,664字）。`scripts/kanji.py` で KanjiVG から作る |
 | `src/web.mjs` | 要求の入口、`/llms.txt`、枚数の上限 |
 | `src/preview.mjs` | AI に見せる簡単な絵（PNG） |
 | `src/headers.mjs` | 安全のためのヘッダー |

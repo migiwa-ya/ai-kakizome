@@ -81,7 +81,7 @@ const host = (() => {
     protocolVersion: '2026-01-26',
     appInfo: {
       name: 'ai-kakizome',
-      version: '0.11.1'
+      version: '0.12.0'
     },
     appCapabilities: {}
   }).then(r => {

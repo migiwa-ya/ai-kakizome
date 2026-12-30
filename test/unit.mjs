@@ -1,7 +1,7 @@
 // サーバーを動かさずに分かる点検
 import { png, LOOK, FULL } from '../src/preview.mjs';
 import K from '../src/kanji.json' with { type: 'json' };
-import { advise } from '../src/shape.mjs';
+import { advise, nameGuide } from '../src/shape.mjs';
 import { Core } from '../src/core.mjs';
 import { handle, network } from '../src/web.mjs';
 let bad = 0;
@@ -33,6 +33,11 @@ const v = advise(rec('永', broken), true);
 ok('折れのない「永」には、0〜100 の枠の骨組みを渡す', v?.chars[0].bones.length === 5 && v.chars[0].bones.flat().every(q => q.every(n => n >= 0 && n <= 100)));
 const sei = [[[96, 190], [160, 188]], [[128, 190], [128, 274]], [[103, 220], [128, 220]], [[103, 190], [103, 244]], [[95, 276], [163, 274]]].map(t => t.map(q => [...q, .5]));
 ok('平均では近くても、一画だけ大きく外れた字（左の縦が上に付いた「正」）は止める', !!advise(rec('正', sei), true) && advise(rec('正', pts('正', (x, y) => [x * 2 + y * .3, y * 1.6 + 30])), true) === null);
+const ng = nameGuide('クロード', { w: 243, h: 334 }), mm = ng.flatMap(q => q.strokes.flat());
+ok('名前の骨組みは、紙の左側に縦に並ぶ', ng.length === 4 && mm.every(([x, y]) => x > 10 && x < 40 && y >= 160 && y <= 320) && ng[2].strokes[0][0][1] < ng[2].strokes[0][1][1] - 8);
+ok('英字の名前にも骨組みがある', nameGuide('MUSE', { w: 243, h: 334 }).every(q => q.strokes?.length));
+ok('英字の言葉と長音は、厳しく止めない', advise(rec('AI', [...pts('A', (x, y) => [x + 50, y + 40]), ...pts('I', (x, y) => [x + 50, y + 180])]), true) === null);
+ok('横画が左へ突き抜け、左の縦が斜めの「正」も止める', !!advise(rec('正', [[[88, 118, 0.2], [110, 117, 0.7], [150, 117, 0.75], [172, 118, 0.3]], [[130, 120, 0.3], [130, 150, 0.7], [130, 190, 0.7], [130, 222, 0.25]], [[96, 160, 0.2], [120, 159, 0.7], [150, 159, 0.7], [166, 160, 0.25]], [[124, 165, 0.4], [114, 185, 0.6], [100, 210, 0.5], [92, 216, 0.02]], [[90, 222, 0.2], [115, 221, 0.7], [150, 221, 0.8], [176, 222, 0.9]]]), true));
 ok('書いている途中、絵、骨組みのない字には、口を出さない', advise(rec('永', broken.slice(0, 3))) === null && advise(rec('永', broken, { kind: 'picture' }), true) === null && advise(rec('😀', broken), true) === null);
 const run = async args => { const r = rec('永', broken, { sheet: 's', id: 'i', seed: 1, created: 1, last: 1, reason: '' }), core = new Core({ store: { get: async () => r, put: async () => {} }, base: '', newId: () => '', now: () => 2 }), o = []; for (const a of args) o.push(!(await core.call('finish', { sheet: 's', comment: 'c', without_name: true, ...a })).isError); return o.join(); };
 ok('崩れた字の finish は2度まで止め、その後は仕上がる', await run([{}, {}, {}]) === 'false,false,true');

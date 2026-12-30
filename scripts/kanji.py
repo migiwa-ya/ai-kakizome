@@ -29,6 +29,6 @@ def rdp(P, e):
 s = open(sys.argv[1], encoding='utf-8').read(); O = {}
 for m in re.finditer(r'<kanji id="kvg:kanji_([0-9a-f]+)">(.*?)</kanji>', s, re.S):
     ch = chr(int(m[1], 16))
-    if not re.match(r'[\u3005-\u30ff\u3400-\u9fff々〆]', ch): continue
+    if not re.match(r'[0-9A-Za-z\u3005-\u30ff\u3400-\u9fff々〆]', ch): continue
     O[ch] = ';'.join(','.join(f'{round(a)},{round(b)}' for a, b in rdp(flat(d), 1.6)) for d in re.findall(r' d="([^"]+)"', m[2]))
 json.dump(O, open('src/kanji.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(len(O), O['永'], O['あ'])
