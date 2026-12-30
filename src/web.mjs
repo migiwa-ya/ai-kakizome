@@ -1,5 +1,6 @@
 // 外から来た要求の入口。Node（手元）と Cloudflare Workers の両方で使う。
-import { rpc, publicRecord, TOOLS, INSTRUCTIONS } from './core.mjs';
+import { publicRecord, TOOLS, INSTRUCTIONS } from './core.mjs';
+import { answer } from './mcp.mjs';
 import { png } from './preview.mjs';
 import { HEAD } from './headers.mjs';
 export const newId = n => {
@@ -118,17 +119,8 @@ export async function handle(q, {
         error: r.content[0].text
       }) : json(200, JSON.parse(r.content[0].text));
     }
-    const core = {
-        call: (n, a) => sheets.call(n, a, null)
-      },
-      out = [];
-    for (const x of Array.isArray(j) ? j.slice(0, 10) : [j]) {
-      const y = await rpc(core, x, base);
-      if (y) out.push(y);
-    }
-    return out.length ? json(200, Array.isArray(j) ? out : out[0]) : new Response(null, {
-      status: 202
-    });
+    const r = await answer({ call: (n, a) => sheets.call(n, a, null) }, j, base, q.headers);
+    return r.body ? json(r.status, r.body) : new Response(null, { status: r.status });
   }
   if (q.method !== 'GET' && q.method !== 'HEAD') return send(405, 'text/plain', 'method not allowed');
   if (p === '/mcp') return send(405, 'text/plain', 'POST で使ってください');

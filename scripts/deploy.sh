@@ -7,4 +7,4 @@ cd "$ROOT"
 npm test
 CI=1 scripts/cf.sh deploy
 sleep 30 # 直後は、前の版が混ざって返ることがある
-CHECK="$KAKIZOME_URL" node test/api.mjs
+CHECK="$KAKIZOME_URL" node test/all.mjs

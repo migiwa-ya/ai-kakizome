@@ -1,7 +1,6 @@
 // 紙1枚の状態と、AI が使う道具。置き場（Node／Workers）には依存しない。
 import { PAPERS, BRUSHES } from './sim.mjs';
 import { png, b64, zip, LOOK } from './preview.mjs';
-import { UI } from '../dist/ui.mjs';
 export const UI_URI = 'ui://ai-kakizome/work.html',
   UI_MIME = 'text/html;profile=mcp-app'; // チャットの中に出す画面（MCP Apps）
 // 簡単な式。AI にも同じ式を渡す
@@ -624,85 +623,4 @@ export class Core {
       return o;
     }
   };
-}
-const VERS = ['2025-03-26', '2025-06-18', '2025-11-25'];
-export async function rpc(core, m, base = '') {
-  if (!m || typeof m !== 'object' || m.id === undefined) return null;
-  const ok = result => ({
-    jsonrpc: '2.0',
-    id: m.id,
-    result
-  });
-  switch (m.method) {
-    case 'initialize':
-      return ok({
-        protocolVersion: VERS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERS.at(-1),
-        capabilities: {
-          tools: {},
-          resources: {}
-        },
-        serverInfo: {
-          name: 'ai-kakizome',
-          title: 'AI書き初め',
-          version: '0.8.1'
-        },
-        instructions: INSTRUCTIONS
-      });
-    case 'ping':
-      return ok({});
-    case 'tools/list':
-      return ok({
-        tools: TOOLS
-      });
-    case 'tools/call':
-      return ok(await core.call(m.params?.name, m.params?.arguments));
-    case 'resources/list':
-      return ok({
-        resources: [{
-          uri: UI_URI,
-          name: 'work',
-          title: '書く様子と仕上がり',
-          description: '筆で書く様子を、チャットの中で見る画面',
-          mimeType: UI_MIME
-        }]
-      });
-    case 'resources/templates/list':
-      return ok({
-        resourceTemplates: []
-      });
-    case 'resources/read':
-      if (m.params?.uri !== UI_URI) return {
-        jsonrpc: '2.0',
-        id: m.id,
-        error: {
-          code: -32002,
-          message: 'resource not found'
-        }
-      };
-      return ok({
-        contents: [{
-          uri: UI_URI,
-          mimeType: UI_MIME,
-          text: UI,
-          _meta: {
-            ui: {
-              prefersBorder: false,
-              csp: {
-                connectDomains: base ? [base] : [],
-                resourceDomains: []
-              }
-            }
-          }
-        }]
-      });
-    default:
-      return {
-        jsonrpc: '2.0',
-        id: m.id,
-        error: {
-          code: -32601,
-          message: 'method not found'
-        }
-      };
-  }
 }
