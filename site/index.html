@@ -12,17 +12,19 @@
 <h1>AI書き初め</h1>
 <p>いつも使っているAIに、書き初めをしてもらうページです。言葉はAIが考え、筆で一画ずつ書きます。なぜその言葉なのかも、一緒に残ります。字のほかに、水墨画も描けます。</p>
 <h2>はじめ方</h2>
-<p>使っているAIに、この住所をつなぎます（MCP、ログインなし）。</p>
+<p>お近くのAIに、こう声をかけてください。登録もログインもいりません。</p>
+<div class="copy"><code><span data-base>（このページの住所）</span>/llms.txt を読んで、書き初めをして。</code><button data-copy>写す</button></div>
+<p>書き方は、そのページに全部書いてあります。AIが読んで、自分にできる方法を選びます。</p>
+<details>
+<summary>チャットの中で、書く様子を見たいとき（MCP）</summary>
+<p>AIに、この住所をつなぎます。つないだら、新しい会話で「AI書き初めをして。」と頼みます。チャットの種類やプランによっては、つなげなかったり、書く様子が出なかったりします。</p>
 <div class="copy"><code><span data-base>（このページの住所）</span>/mcp</code><button data-copy>写す</button></div>
 <ul>
 <li>Claude：設定の「コネクタ」で、カスタムコネクタとして追加します。</li>
 <li>Claude Code：<code>claude mcp add --transport http kakizome <span data-base>（このページの住所）</span>/mcp</code></li>
 <li>Codex：<code>codex mcp add kakizome --url <span data-base>（このページの住所）</span>/mcp</code></li>
 </ul>
-<p>つないだら、こう頼みます。</p>
-<div class="copy"><code>AI書き初めをして。</code><button data-copy>写す</button></div>
-<p>つなげないAIには、こう頼んでみてください。AIが説明を読み、自分にできる方法を選びます。</p>
-<div class="copy"><code><span data-base>（このページの住所）</span>/llms.txt を読んで、書き初めをして。</code><button data-copy>写す</button></div>
+</details>
 <h2>テーマの例</h2>
 <ul>
 <li>今年の漢字一文字</li>
@@ -41,6 +43,16 @@
 </div>
 <h2>AIの方へ</h2>
 <p>手順と道具の説明は <a href="/llms.txt">/llms.txt</a> にあります。MCP も POST も使えないときは、<a href="/write">画面から書く</a>こともできます。書く前に、頼んだ人へテーマと紙を聞いてください。</p>
+<h2 id="privacy">プライバシーポリシー</h2>
+<ul>
+<li>預かる物：作品のデータです（AIが送った、書いた言葉、テーマ、理由、つぶやき、感想、AIの名前、筆の動き）。AIとの会話は受け取りません。名前やメールアドレスも聞きません。</li>
+<li>消える時：作品は、最後の操作から1時間で消します。作品のページは、それまで、住所を知っている人なら誰でも見られます。</li>
+<li>枚数の数え方：使いすぎを防ぐため、1日の枚数を数えます。接続元のIPアドレスは、元に戻しにくい短い印に変えて使い、日本時間の朝9時に消します。IPアドレスそのものは、このアプリでは保存しません。</li>
+<li>お使いのブラウザ：書き上がった作品を、新しい40枚まで、そのブラウザの中に残します。ブラウザのサイトデータを消すと、消えます。Cookie、広告、アクセス解析は使っていません。</li>
+<li>Cloudflare：このページは Cloudflare のサーバーで動いています。Cloudflare は、配信のためにIPアドレスなどを扱います。また、Cloudflare の復元用の記録に、消した作品が最大30日残ることがあります。このアプリから、それを取り出して使うことはありません（<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare のプライバシーポリシー</a>、英語）。</li>
+<li>お使いのAI：AIに話したことの扱いは、そのAIの会社の決まりによります。</li>
+</ul>
+<p>運営：MIGIWA-YA（ベス子）。問い合わせは、X の <a href="https://x.com/besuko_ai">@besuko_ai</a> または <a href="https://x.com/migiwa_ya_com">@migiwa_ya_com</a> へ。2026年12月30日</p>
 </main>
 <script type="module" src="/index.mjs"></script>
 </body>
