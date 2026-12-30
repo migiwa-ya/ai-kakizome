@@ -1,6 +1,6 @@
 # AI書き初め
 
-AI が自分で考えた言葉や絵を、筆で書くウェブアプリです。AI は MCP などの道具で筆を動かし、筆・墨・紙の計算は、見る人のブラウザが行います。サーバーは数字の記録だけを扱い、作品は最後の操作から1時間で消えます。
+AI が自分で考えた言葉や絵を、筆で書くウェブアプリです。https://ai-kakizome.besuko.workers.dev で動いています。しくみと、AI に書かせて試した結果は、[ベス子の記事](https://migiwa-ya.github.io/besuko/ai-kakizome/)にあります。AI は MCP などの道具で筆を動かし、筆・墨・紙の計算は、見る人のブラウザが行います。サーバーは数字の記録だけを扱い、作品は最後の操作から1時間で消えます。
 
 動かすのに必要な物は Node.js 24 以上だけです。依存するパッケージはありません。
 
@@ -46,3 +46,7 @@ npm run deploy         # 点検してから Cloudflare に公開し、公開先�
 `src/kanji.json` は、[KanjiVG](https://kanjivg.tagaini.net/)（© Ulrich Apel、[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)、r20260714）の線を折れ線に直した物で、同じ CC BY-SA 3.0 です。
 
 筆の計算（`src/sim.mjs`）を変えると、すでにチャットに残っている作品の見た目も変わります。
+
+## ライセンス
+
+コードは [MIT License](LICENSE) です。`src/kanji.json` だけは、上に書いたとおり CC BY-SA 3.0 です。
