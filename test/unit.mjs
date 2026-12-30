@@ -30,9 +30,9 @@ const rec = (words, S, o = {}) => ({ kind: 'word', words, style: '楷書', theme
 const good = pts('永', (x, y) => [x * 1.6 + 30 + y * .15, y * 2 + 60]), broken = [[[40, 60, .5], [60, 80, .5]], [[40, 110, .5], [200, 105, .5]], [[120, 105, .5], [120, 280, .5]], [[115, 150, .5], [50, 280, .5]], [[125, 150, .5], [200, 280, .5]]];
 ok('傾けて縦に伸ばした字には、口を出さない', advise(rec('永', good), true) === null);
 const v = advise(rec('永', broken), true);
-ok('折れのない「永」には、紙の内側に収まる骨組みを渡す', v?.chars[0].guide.length === 5 && v.chars[0].guide.flat().every(([x, y]) => x >= 24 && x <= 219 && y >= 24 && y <= 310));
+ok('折れのない「永」には、0〜100 の枠の骨組みを渡す', v?.chars[0].bones.length === 5 && v.chars[0].bones.flat().every(q => q.every(n => n >= 0 && n <= 100)));
 ok('書いている途中、絵、骨組みのない字には、口を出さない', advise(rec('永', broken.slice(0, 3))) === null && advise(rec('永', broken, { kind: 'picture' }), true) === null && advise(rec('😀', broken), true) === null);
 const run = async args => { const r = rec('永', broken, { sheet: 's', id: 'i', seed: 1, created: 1, last: 1, reason: '' }), core = new Core({ store: { get: async () => r, put: async () => {} }, base: '', newId: () => '', now: () => 2 }), o = []; for (const a of args) o.push(!(await core.call('finish', { sheet: 's', comment: 'c', without_name: true, ...a })).isError); return o.join(); };
 ok('崩れた字の finish は2度まで止め、その後は仕上がる', await run([{}, {}, {}]) === 'false,false,true');
-ok('わざとなら、すぐ仕上がる', await run([{ keep_shape: true }]) === 'true');
+ok('わざとの申し出は、一度止まった後だけ効く', await run([{ keep_shape: true }, { keep_shape: true }]) === 'false,true');
 process.exit(bad ? 1 : 0);

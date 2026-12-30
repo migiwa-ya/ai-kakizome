@@ -66,7 +66,7 @@ on('p', async a => {
     show(`まだ仕上がっていません。書き直すなら、下の文をそのまま AI に見せて、JSON をもう一度書いてもらい、上に貼り直してください。\n\n${$('o').textContent}`);
   };
   $('kb').onclick = () => last(true);
-  await last(j.finish?.keep_shape === true);
+  await last(false);
 });
 function done(f) {
   $('pv').hidden = false;
