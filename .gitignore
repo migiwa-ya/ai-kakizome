@@ -1,0 +1,19 @@
+# 作られる物
+dist/
+.wrangler/
+node_modules/
+# この PC だけの設定、ログイン情報
+local.env
+.env*
+.dev.vars*
+cf-config/
+# 作品の記録（書くための鍵が入っている）、試した結果、画像と動画
+data/
+work/
+*.png
+*.mp4
+*.webm
+# 動かしたときの物
+*.log
+*.pid
+.DS_Store

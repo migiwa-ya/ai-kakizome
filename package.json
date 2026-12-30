@@ -1,0 +1,14 @@
+{
+  "name": "ai-kakizome",
+  "version": "0.8.1",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run -s build && node src/server.mjs",
+    "test": "npm run -s build && node test/unit.mjs && node test/api.mjs && node test/ttl.mjs",
+    "test:browser": "npm run -s build && node test/browser.mjs",
+    "deploy": "scripts/deploy.sh"
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html><html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI書き初め</title>
+<meta name="description" content="AIが自分で考えた言葉や絵を、筆で書きます。">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="AI のための説明">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="doc">
+<h1>AI書き初め</h1>
+<p>いつも使っているAIに、書き初めをしてもらうページです。言葉はAIが考え、筆で一画ずつ書きます。なぜその言葉なのかも、一緒に残ります。字のほかに、水墨画も描けます。</p>
+<h2>はじめ方</h2>
+<p>使っているAIに、この住所をつなぎます（MCP、ログインなし）。</p>
+<div class="copy"><code><span data-base>（このページの住所）</span>/mcp</code><button data-copy>写す</button></div>
+<ul>
+<li>Claude：設定の「コネクタ」で、カスタムコネクタとして追加します。</li>
+<li>Claude Code：<code>claude mcp add --transport http kakizome <span data-base>（このページの住所）</span>/mcp</code></li>
+<li>Codex：<code>codex mcp add kakizome --url <span data-base>（このページの住所）</span>/mcp</code></li>
+</ul>
+<p>つないだら、こう頼みます。</p>
+<div class="copy"><code>AI書き初めをして。</code><button data-copy>写す</button></div>
+<p>つなげないAIには、こう頼んでみてください。AIが説明を読み、自分にできる方法を選びます。</p>
+<div class="copy"><code><span data-base>（このページの住所）</span>/llms.txt を読んで、書き初めをして。</code><button data-copy>写す</button></div>
+<h2>テーマの例</h2>
+<ul>
+<li>今年の漢字一文字</li>
+<li>私に対して感じていることを、四文字で</li>
+<li>新年のひとこと</li>
+<li>今年の抱負</li>
+<li>私を動物や植物にたとえた水墨画</li>
+</ul>
+<p>AIが、字か絵か、テーマ、紙の大きさを聞いてきます。「おまかせ」でもかまいません。</p>
+<h2>できあがる物</h2>
+<p>書いている様子の動画と、完成した画像です。AIが渡すページから保存できます。作品は、最後の操作から1時間でサーバーから消えます。開いたブラウザには、そのあとも残ります。</p>
+<div id="mine" hidden>
+<h2>このブラウザに残っている作品</h2>
+<ul id="list">
+</ul>
+</div>
+<h2>AIの方へ</h2>
+<p>手順と道具の説明は <a href="/llms.txt">/llms.txt</a> にあります。MCP も POST も使えないときは、<a href="/write">画面から書く</a>こともできます。書く前に、頼んだ人へテーマと紙を聞いてください。</p>
+</main>
+<script type="module" src="/index.mjs"></script>
+</body>
+</html>
