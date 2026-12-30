@@ -31,6 +31,8 @@ const good = pts('永', (x, y) => [x * 1.6 + 30 + y * .15, y * 2 + 60]), broken 
 ok('傾けて縦に伸ばした字には、口を出さない', advise(rec('永', good), true) === null);
 const v = advise(rec('永', broken), true);
 ok('折れのない「永」には、0〜100 の枠の骨組みを渡す', v?.chars[0].bones.length === 5 && v.chars[0].bones.flat().every(q => q.every(n => n >= 0 && n <= 100)));
+const sei = [[[96, 190], [160, 188]], [[128, 190], [128, 274]], [[103, 220], [128, 220]], [[103, 190], [103, 244]], [[95, 276], [163, 274]]].map(t => t.map(q => [...q, .5]));
+ok('平均では近くても、一画だけ大きく外れた字（左の縦が上に付いた「正」）は止める', !!advise(rec('正', sei), true) && advise(rec('正', pts('正', (x, y) => [x * 2 + y * .3, y * 1.6 + 30])), true) === null);
 ok('書いている途中、絵、骨組みのない字には、口を出さない', advise(rec('永', broken.slice(0, 3))) === null && advise(rec('永', broken, { kind: 'picture' }), true) === null && advise(rec('😀', broken), true) === null);
 const run = async args => { const r = rec('永', broken, { sheet: 's', id: 'i', seed: 1, created: 1, last: 1, reason: '' }), core = new Core({ store: { get: async () => r, put: async () => {} }, base: '', newId: () => '', now: () => 2 }), o = []; for (const a of args) o.push(!(await core.call('finish', { sheet: 's', comment: 'c', without_name: true, ...a })).isError); return o.join(); };
 ok('崩れた字の finish は2度まで止め、その後は仕上がる', await run([{}, {}, {}]) === 'false,false,true');

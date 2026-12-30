@@ -28,9 +28,9 @@ function fit(R, S) {
 }
 const near = (A, B, out) => { let t = 0; for (const a of A) { let m = 1e9; for (const b of B) { const d = hyp(a[0] - b[0], a[1] - b[1]) + 12 * (1 - Math.abs(a[2] * b[2] + a[3] * b[3])); if (d < m) m = d; } t += m; if (out) (out[a[4]] ||= []).push(m); } return t / A.length; };
 // 離れ具合。0 が同じ形。骨組みの枠（109）に対する、おおよその % 。fine なら、位置と大きさを少しずつ動かして、いちばん合う所で測る
-function gap(R, S, step, each, fine) {
+function gap(R, S, step, fine, each, back) {
   let f = fit(R, S);
-  const A = dots(R, step), at = (f, out) => { const B = dots(S.map(s => s.map(q => [(q[0] - f.dx) / f.x, (q[1] - f.dy) / f.y])), step); return (near(A, B, out) + near(B, A)) / 2; };
+  const A = dots(R, step), at = (f, out, back) => { const B = dots(S.map(s => s.map(q => [(q[0] - f.dx) / f.x, (q[1] - f.dy) / f.y])), step); return (near(A, B, out) + near(B, A, back)) / 2; };
   let d = at(f);
   if (fine) for (const h of [6, 3]) for (const k of ['dx', 'dy', 'x', 'y']) for (const g of [1, -1]) for (let i = 0; i < 3; i++) {
     const t = { ...f }, m = 1 + g * h / 60;
@@ -38,7 +38,7 @@ function gap(R, S, step, each, fine) {
     else { t[k] *= m; const c = k === 'x' ? 'dx' : 'dy'; t[c] -= 54 * (t[k] - f[k]); if (t.y / t.x > 1.5 || t.y / t.x < .66) break; }
     const e = at(t); if (e < d) { d = e; f = t; } else break;
   }
-  if (each) at(f, each);
+  if (each) at(f, each, back);
   return { f, d };
 }
 const WAY = ['右', '右下', '下', '左下', '左', '左上', '上', '右上'];
@@ -73,8 +73,8 @@ export function check(text, S, loose) {
   const W = C.map(ref), p = S.length < C.length ? null : split(W, S);
   if (!p) return [];
   return C.map((c, k) => {
-    const T = S.slice(...p[k]), e = [], g = gap(W[k], T, 6, e, true);
-    return { char: c, gap: Math.round(g.d * 10) / 10, wrote: T.length, need: W[k].length, off: g.d > LIMIT(c, loose), bad: e.map(v => v.reduce((a, b) => a + b, 0) / v.length).map((v, i) => v > 6 ? i + 1 : 0).filter(Boolean), way: W[k].map(words), bones: bones(W[k]) };
+    const T = S.slice(...p[k]), e = [], w = [], g = gap(W[k], T, 6, true, e, w), far = v => v.map(q => q.length > 3 ? q.reduce((a, b) => a + b, 0) / q.length : 0), need = far(e), extra = far(w), one = loose ? 18 : 12, kanji = !/[ぁ-ヿ]/.test(c);
+    return { char: c, gap: Math.round(g.d * 10) / 10, wrote: T.length, need: W[k].length, off: g.d > LIMIT(c, loose) || kanji && Math.max(...need, ...extra) > one, extra: extra.map((v, i) => v > 9 ? i + 1 : 0).filter(Boolean), bad: e.map(v => v.reduce((a, b) => a + b, 0) / v.length).map((v, i) => v > 6 ? i + 1 : 0).filter(Boolean), way: W[k].map(words), bones: bones(W[k]) };
   });
 }
 export const strokesOf = r => { let b; const o = []; for (const q of r.ops) { if (q.op === 'dip') b = q.brush; else if (q.op === 'stroke' && b !== 'small') o.push(q.points.map(v => [v[0], v[1]])); } return o; };
@@ -90,8 +90,8 @@ export function advise(r, whole) {
   const again = { kind: 'word', theme: r.theme, theme_by: r.theme_by, paper: r.paper, words: r.words, ai_name: r.ai_name };
   return {
     message: '次の字は、書いた線の形が、その字の骨組みから大きく離れています。別の字に見えるか、読めないおそれがあります。begin で新しい紙を出し、同じ言葉を書き直してください（begin には next_begin の値に、reason と新しい style を足して渡します）。',
-    how: 'bones は、その字の画ごとの骨です。左上を 0,0、右下を 100,100 とした枠の中で、線の中心が通る点を順に並べてあります。守るのは、画の順番、折れる所、画どうしが付くか離れるか、だけです。長さ、角度、間隔、位置、大きさは、お手本ではありません。このままなぞると、だれが書いても同じ、退屈な字になります。\n書く前に、この言葉と、あなたの性格（頼んだ人が決めた性格や口調があれば、それ）に合う「崩し」を決めて、begin の style に具体的に書いてください。(1) 主役の一画を1つ選び、骨の1.5倍以上に伸ばすか、紙の端まで払う。(2) 太い画と細い画の差を、3倍以上つける。(3) さらに1つ以上：字全体を傾ける、縦長か横長につぶす、部分ごとに大小をつける、中心をずらす、画をつなげる、角ばらせる、丸める、墨をつけずにかすれさせる、など。\nそのうえで、骨の点を自分で動かして、紙の座標（mm）を決めて書いてください。',
+    how: 'bones は、その字の画ごとの骨です。左上を 0,0、右下を 100,100 とした枠の中で、線の中心が通る点を順に並べてあります。守るのは、画の順番、折れる所、画どうしが付くか離れるか、ほかの画の上下左右のどちら側にあるか、だけです。strokes_far は、骨の何画目が書けていないか、wrong_strokes は、あなたの書いた何画目が、この字にない所にあるか、です。長さ、角度、間隔、位置、大きさは、お手本ではありません。このままなぞると、だれが書いても同じ、退屈な字になります。\n書く前に、この言葉と、あなたの性格（頼んだ人が決めた性格や口調があれば、それ）に合う「崩し」を決めて、begin の style に具体的に書いてください。(1) 主役の一画を1つ選び、骨の1.5倍以上に伸ばすか、紙の端まで払う。(2) 太い画と細い画の差を、3倍以上つける。(3) さらに1つ以上：字全体を傾ける、縦長か横長につぶす、部分ごとに大小をつける、中心をずらす、画をつなげる、角ばらせる、丸める、墨をつけずにかすれさせる、など。\nそのうえで、骨の点を自分で動かして、紙の座標（mm）を決めて書いてください。',
     next_begin: again,
-    chars: v.map(q => ({ char: q.char, strokes_written: q.wrote, strokes_needed: q.need, strokes_far: q.bad, way: q.way, bones: q.bones }))
+    chars: v.map(q => ({ char: q.char, strokes_written: q.wrote, strokes_needed: q.need, strokes_far: q.bad, wrong_strokes: q.extra, way: q.way, bones: q.bones }))
   };
 }

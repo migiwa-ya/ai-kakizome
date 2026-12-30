@@ -3,7 +3,7 @@
 import { INSTRUCTIONS, TOOLS, UI_URI, UI_MIME } from './core.mjs';
 import { UI } from '../dist/ui.mjs';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.11.1';
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const KNOWN_OLD = [...LEGACY, '2024-11-05']; // 前から受けていた物。断らない
