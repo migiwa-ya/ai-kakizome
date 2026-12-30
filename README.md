@@ -22,6 +22,8 @@ npm run deploy         # 点検してから Cloudflare に公開し、公開先�
 | `src/sim.mjs` | 筆・墨・紙の計算。ブラウザとサーバーの両方が読む |
 | `src/core.mjs` | AI への説明、道具、入力の検査 |
 | `src/mcp.mjs` | MCP の受け答え。2026-07-28 の仕様と、それより前の仕様（2025-03-26〜2025-11-25）の両方 |
+| `src/shape.mjs` | 書いた線を字の骨組みと比べ、大きく崩れた字だけ、骨組みを渡して書き直してもらう |
+| `src/kanji.json` | 字の骨組み（6,602字）。`scripts/kanji.py` で KanjiVG から作る |
 | `src/web.mjs` | 要求の入口、`/llms.txt`、枚数の上限 |
 | `src/preview.mjs` | AI に見せる簡単な絵（PNG） |
 | `src/headers.mjs` | 安全のためのヘッダー |
@@ -38,5 +40,9 @@ npm run deploy         # 点検してから Cloudflare に公開し、公開先�
 - AI からの文字と数は、外からの入力として `src/core.mjs` で検査します。画面には `textContent` で出し、HTML としては扱いません。
 - 1日の枚数、1人の枚数、1枚に書ける回数、送れる大きさ、絵の計算の量に上限があります。
 - Cloudflare のログイン情報とアカウント ID は `local.env` から読み、git に入れません。
+
+## 字の骨組みのデータ
+
+`src/kanji.json` は、[KanjiVG](https://kanjivg.tagaini.net/)（© Ulrich Apel、[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)、r20260714）の線を折れ線に直した物で、同じ CC BY-SA 3.0 です。
 
 筆の計算（`src/sim.mjs`）を変えると、すでにチャットに残っている作品の見た目も変わります。

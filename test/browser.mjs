@@ -31,6 +31,8 @@ async function write() {
   const go = async t => { await p.fill('#p textarea', t); await p.click('#p button'); await p.waitForFunction(() => !document.querySelector('#p button').disabled); return p.textContent('#o'); };
   ok('壊れた JSON を断る', /読めませんでした/.test(await go('{"begin":')));
   ok('まとめて貼って書ける', /書き上がりました/.test(await go('どうぞ。\n```json\n' + JSON.stringify({ begin, steps, finish: { comment: '点検' } }) + '\n```')));
+  ok('崩れた字は止まり、わざとなら仕上げられる', /まだ仕上がっていません/.test(await go(JSON.stringify({ begin: { ...begin, words: '永' }, steps }))) && await p.isVisible('#kb'));
+  await p.click('#kb'); await says('書き上がりました'); ok('仕上げた後は、ボタンが消える', !(await p.isVisible('#kb')));
   await p.close();
 }
 async function view() {

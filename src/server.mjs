@@ -69,12 +69,14 @@ const files = {
     '/view.mjs': 1,
     '/write.mjs': 1,
     '/index.mjs': 1,
-    '/style.css': 1
+    '/style.css': 1,
+    '/kanji.json': 1
   },
   type = {
     html: 'text/html',
     mjs: 'text/javascript',
-    css: 'text/css'
+    css: 'text/css',
+    json: 'application/json'
   };
 http.createServer(async (q, r) => {
   try {

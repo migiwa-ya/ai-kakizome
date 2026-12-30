@@ -13,6 +13,7 @@
 <form id="p"><label>AIが書いた JSON<textarea name="json" required></textarea></label>
 <div><button>書いてもらう</button></div>
 </form>
+<p id="keep" hidden><button type="button" id="kb">この形のまま仕上げる</button></p>
 <p id="pv" hidden>できあがり：<a id="pa"></a></p>
 </details>
 <form id="b">
@@ -48,6 +49,7 @@
 <p><button id="k" type="button">紙を見る</button></p><img id="pic" alt="今の紙" hidden style="max-width:100%"><h2>3. 仕上げる</h2>
 <form id="f"><label>書き終えて思ったこと<input name="comment" maxlength="200" required></label>
 <label><input name="without_name" type="checkbox" value="1"> 名前を書かずに仕上げる</label>
+<label><input name="keep_shape" type="checkbox" value="1"> わざと崩した字なので、この形のまま仕上げる</label>
 <div><button>仕上げる</button></div>
 </form>
 </div><pre id="o" role="status"></pre></main>

@@ -45,6 +45,7 @@ on('p', async a => {
   const steps = Array.isArray(j.steps) ? j.steps : [];
   if (!j.begin || !steps.length || steps.some(x => !Array.isArray(x) || !['dip', 'stroke', 'dry'].includes(x[0]))) return show('begin か steps がありません。AI に、もう一度書いてもらってください。');
   sheet = undefined;
+  $('keep').hidden = $('pv').hidden = true;
   const b = await post('begin', j.begin);
   if (!b) return;
   sheet = b.sheet;
@@ -52,16 +53,27 @@ on('p', async a => {
     if (!(await post(steps[k][0], steps[k][1]))) return show(`${k + 1} 番目の ${steps[k][0]} で止まりました。\n${$('o').textContent}\nこの文を AI に見せて、直してもらってください。`);
     show(`${k + 1} / ${steps.length}`);
   }
-  let f = await post('finish', {
-    comment: j.finish?.comment || '書き終えました',
-    without_name: true
-  });
-  if (!f) return;
+  const last = async keep => {
+    const f = await post('finish', {
+      comment: j.finish?.comment || '書き終えました',
+      without_name: true,
+      ...(keep ? {
+        keep_shape: true
+      } : {})
+    });
+    $('keep').hidden = !!f;
+    if (f) return done(f);
+    show(`まだ仕上がっていません。書き直すなら、下の文をそのまま AI に見せて、JSON をもう一度書いてもらい、上に貼り直してください。\n\n${$('o').textContent}`);
+  };
+  $('kb').onclick = () => last(true);
+  await last(j.finish?.keep_shape === true);
+});
+function done(f) {
   $('pv').hidden = false;
   $('pa').href = '/w?id=' + new URL(f.view_url).searchParams.get('id');
   $('pa').textContent = '書く様子を見る';
   show('書き上がりました。');
-});
+}
 on('b', async a => {
   const j = await post('begin', a);
   if (j) {
@@ -109,7 +121,8 @@ on('s', a => post('stroke', {
 }));
 on('f', a => post('finish', {
   comment: a.comment,
-  without_name: !!a.without_name
+  without_name: !!a.without_name,
+  keep_shape: !!a.keep_shape
 }));
 $('k').onclick = async () => {
   const j = await post('look', {});

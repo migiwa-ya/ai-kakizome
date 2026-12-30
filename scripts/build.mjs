@@ -29,7 +29,7 @@ fs.writeFileSync(path.join(ROOT, 'dist/ui.mjs'), 'export const UI = ' + JSON.str
 const files = {
   'index.html': 'site/index.html', 'write.html': 'site/write.html', 'w.html': 'site/view.html',
   'index.mjs': 'site/index.mjs', 'write.mjs': 'site/write.mjs', 'view.mjs': 'site/view.mjs',
-  'style.css': 'site/style.css', 'sim.mjs': 'src/sim.mjs',
+  'style.css': 'site/style.css', 'sim.mjs': 'src/sim.mjs', 'kanji.json': 'src/kanji.json',
 };
 for (const [to, from] of Object.entries(files)) fs.copyFileSync(path.join(ROOT, from), path.join(PUB, to));
 const { PAGE_HEAD } = await import('../src/headers.mjs');
