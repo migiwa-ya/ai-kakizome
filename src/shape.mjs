@@ -1,0 +1,102 @@
+import { PAPERS } from './sim.mjs';
+// 書いた線を、字の骨組み（KanjiVG、src/kanji.json）と比べる。太さ、筆圧、速さは見ない
+import K from './kanji.json' with { type: 'json' };
+const hyp = Math.hypot;
+const ref = c => Object.hasOwn(K, c) ? K[c].split(';').map(s => { const v = s.split(',').map(Number), o = []; for (let i = 0; i < v.length; i += 2) o.push([v[i], v[i + 1]]); return o; }) : null;
+export const has = c => Object.hasOwn(K, c);
+// 等しい間隔の点 [x, y, 向きx, 向きy, 画] にする
+function dots(S, step) {
+  const o = [];
+  S.forEach((s, k) => {
+    for (let i = 1; i < s.length; i++) {
+      const [ax, ay] = s[i - 1], [bx, by] = s[i], L = hyp(bx - ax, by - ay);
+      if (!L) continue;
+      const n = Math.max(1, Math.round(L / step));
+      for (let j = 0; j < n; j++) { const u = (j + .5) / n; o.push([ax + (bx - ax) * u, ay + (by - ay) * u, (bx - ax) / L, (by - ay) / L, k]); }
+    }
+    if (s.length === 1) o.push([s[0][0], s[0][1], 0, 0, k]);
+  });
+  return o;
+}
+const box = S => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const s of S) for (const q of s) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); } return [a, b, c, d]; };
+// 書いた字の大きさと場所に、骨組みを合わせる。縦長、横長は 0.7〜1.4 倍まで許す
+function fit(R, S) {
+  const r = box(R), s = box(S), rw = Math.max(r[2] - r[0], 1), rh = Math.max(r[3] - r[1], 1), sw = Math.max(s[2] - s[0], 1), sh = Math.max(s[3] - s[1], 1);
+  let x = sw / rw, y = sh / rh;
+  if (rw < 25) x = y; else if (rh < 25) y = x;
+  else { const q = y / x, m = Math.sqrt(x * y), t = Math.sqrt(Math.min(1.4, Math.max(.7, q))); x = m / t; y = m * t; }
+  return { x, y, dx: (s[0] + s[2]) / 2 - (r[0] + r[2]) / 2 * x, dy: (s[1] + s[3]) / 2 - (r[1] + r[3]) / 2 * y };
+}
+const near = (A, B, out) => { let t = 0; for (const a of A) { let m = 1e9; for (const b of B) { const d = hyp(a[0] - b[0], a[1] - b[1]) + 12 * (1 - Math.abs(a[2] * b[2] + a[3] * b[3])); if (d < m) m = d; } t += m; if (out) (out[a[4]] ||= []).push(m); } return t / A.length; };
+// 離れ具合。0 が同じ形。骨組みの枠（109）に対する、おおよその % 。fine なら、位置と大きさを少しずつ動かして、いちばん合う所で測る
+function gap(R, S, step, each, fine) {
+  let f = fit(R, S);
+  const A = dots(R, step), at = (f, out) => { const B = dots(S.map(s => s.map(q => [(q[0] - f.dx) / f.x, (q[1] - f.dy) / f.y])), step); return (near(A, B, out) + near(B, A)) / 2; };
+  let d = at(f);
+  if (fine) for (const h of [6, 3]) for (const k of ['dx', 'dy', 'x', 'y']) for (const g of [1, -1]) for (let i = 0; i < 3; i++) {
+    const t = { ...f }, m = 1 + g * h / 60;
+    if (k === 'dx') t.dx += g * h * f.x; else if (k === 'dy') t.dy += g * h * f.y;
+    else { t[k] *= m; const c = k === 'x' ? 'dx' : 'dy'; t[c] -= 54 * (t[k] - f[k]); if (t.y / t.x > 1.5 || t.y / t.x < .66) break; }
+    const e = at(t); if (e < d) { d = e; f = t; } else break;
+  }
+  if (each) at(f, each);
+  return { f, d };
+}
+const WAY = ['右', '右下', '下', '左下', '左', '左上', '上', '右上'];
+const way = (a, b) => WAY[(Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 4)) + 8) % 8];
+function words(s) { // 一画の通り道を、言葉にする
+  const o = [];
+  for (let i = 1; i < s.length; i++) { const w = way(s[i - 1], s[i]), L = hyp(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); if (o.length && o.at(-1)[0] === w) o.at(-1)[1] += L; else o.push([w, L]); }
+  const v = o.filter((q, i) => q[1] > 7 || (i === o.length - 1 && q[1] > 3));
+  return v.map(q => q[0] + 'へ').join('→') || '短い点';
+}
+// 画の列 S を、字 W へ順に割り当てる（画の数が合わなくてもよい）
+function split(W, S) {
+  const n = W.map(c => c.length), N = S.length, tot = n.reduce((a, b) => a + b, 0);
+  let row = new Map([[0, { c: 0, p: [] }]]), sum = 0;
+  W.forEach((R, k) => {
+    sum += n[k]; const next = new Map(), mid = sum * N / tot, last = k === W.length - 1;
+    for (const [i, v] of row) for (let e = i + 1; e <= N; e++) {
+      if (last ? e !== N : Math.abs(e - mid) > 3.5 && Math.abs(e - i - n[k]) > 0) continue;
+      const c = v.c + gap(R, S.slice(i, e), 14).d + Math.abs(e - i - n[k]) * .8;
+      if (!next.has(e) || next.get(e).c > c) next.set(e, { c, p: [...v.p, [i, e]] });
+    }
+    row = next;
+  });
+  return row.get(N)?.p;
+}
+// 読める字は 4.1 以下、崩れた字は 6.1 以上だった（2026-12-30 に手元の作品で測った）。かなは崩しても読めるので、ゆるくする
+const LIMIT = (c, loose) => /[ぁ-ヿ]/.test(c) ? 7.5 : loose ? 7.5 : 4.5; // loose は草書と行書
+// words と、書いた画（[[x,y],…] の並び）から、形の離れた字を返す
+export function check(text, S, loose) {
+  const C = [...text].filter(c => !/[\s、。！？・「」]/.test(c));
+  if (!C.length || !S.length || C.some(c => !has(c))) return null;
+  const W = C.map(ref), p = S.length < C.length ? null : split(W, S);
+  if (!p) return [];
+  return C.map((c, k) => {
+    const T = S.slice(...p[k]), e = [], g = gap(W[k], T, 6, e, true), put = q => [Math.round(q[0] * g.f.x + g.f.dx), Math.round(q[1] * g.f.y + g.f.dy)];
+    return { char: c, gap: Math.round(g.d * 10) / 10, wrote: T.length, need: W[k].length, off: g.d > LIMIT(c, loose), bad: e.map(v => v.reduce((a, b) => a + b, 0) / v.length).map((v, i) => v > 6 ? i + 1 : 0).filter(Boolean), way: W[k].map(words), guide: W[k].map(s => s.map(put)) };
+  });
+}
+export const strokesOf = r => { let b; const o = []; for (const q of r.ops) { if (q.op === 'dip') b = q.brush; else if (q.op === 'stroke' && b !== 'small') o.push(q.points.map(v => [v[0], v[1]])); } return o; };
+// 骨組みを、紙の端から 24mm より内側に収める（筆の太さの分）
+function inside(G, w, h, m = 24) {
+  const [a, b, c, d] = box(G), k = Math.min(1, (w - 2 * m) / (c - a || 1), (h - 2 * m) / (d - b || 1));
+  const put = (lo, hi, L) => { const n = (hi - lo) * k, s = (lo + hi - n) / 2; return Math.min(Math.max(s, m), L - m - n); };
+  const x = put(a, c, w), y = put(b, d, h);
+  return G.map(s => s.map(q => [Math.round(x + (q[0] - a) * k), Math.round(y + (q[1] - b) * k)]));
+}
+// 記録 r の字を調べ、形の離れた字があれば、AI に渡す説明を返す。なければ null
+export function advise(r, whole) {
+  if ((r.kind || 'word') !== 'word') return null;
+  const S = strokesOf(r), n = [...r.words].reduce((a, c) => a + (ref(c)?.length || 0), 0);
+  if (!whole && S.length < n) return null; // まだ書いている途中
+  const v = check(r.words, S, /草書|行書|崩し|一筆/.test(r.style))?.filter(q => q.off);
+  if (!v?.length) return null;
+  const { w, h } = PAPERS[r.paper], again = { kind: 'word', theme: r.theme, theme_by: r.theme_by, paper: r.paper, words: r.words, ai_name: r.ai_name };
+  return {
+    message: '次の字は、書いた線の形が、その字の骨組みから大きく離れています。別の字に見えるか、読めないおそれがあります。guide は、あなたが書いた場所と大きさに合わせた骨組みです（紙からはみ出すときは、内側へ寄せてあります）。場所と大きさは変えてかまいません。画ごとに、線の中心が通る点を [右へmm, 下へmm] で順に並べてあります。いちばん大事なのは、点の順番と、折れる所、つながる所です。太さ、筆圧、速さ、墨の量は入っていないので、あなたが決めてください。傾ける、伸ばす、角ばらせる、丸くする、画をつなげるなど、書きぶりは変えてかまいません。直すなら begin で新しい紙を出し、同じ言葉を書き直してください（begin には next_begin の値に、reason と style を足して渡します）。',
+    next_begin: again,
+    chars: v.map(q => ({ char: q.char, strokes_written: q.wrote, strokes_needed: q.need, strokes_far: q.bad, way: q.way, guide: inside(q.guide, w, h) }))
+  };
+}

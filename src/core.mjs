@@ -1,6 +1,7 @@
 // 紙1枚の状態と、AI が使う道具。置き場（Node／Workers）には依存しない。
 import { PAPERS, BRUSHES } from './sim.mjs';
 import { png, b64, zip, LOOK } from './preview.mjs';
+import { advise } from './shape.mjs';
 export const UI_URI = 'ui://ai-kakizome/work.html',
   UI_MIME = 'text/html;profile=mcp-app'; // チャットの中に出す画面（MCP Apps）
 // 簡単な式。AI にも同じ式を渡す
@@ -224,6 +225,10 @@ export const TOOLS = [{
       without_name: {
         type: 'boolean',
         description: '名前を書かずに仕上げるときだけ true。頼んだ人に、名前はいらないと言われたときに使う'
+      },
+      keep_shape: {
+        type: 'boolean',
+        description: '字の形が骨組みから離れていると言われたが、わざと崩した字なので、このまま仕上げるときだけ true'
       }
     },
     required: ['sheet', 'comment']
@@ -418,7 +423,13 @@ export class Core {
   }
   tools = {
     async begin(a) {
-      if (!a.kind || !a.theme || !a.paper) throw new Bad('まだ紙は出していません。' + ASK);
+      const lack = ['kind', 'theme', 'paper'].filter(k => !a[k]);
+      if (lack.length === 1 && a.words) throw new Bad(`まだ紙は出していません。${lack[0]} が足りません（${{
+        kind: '字なら word、絵なら picture',
+        theme: '頼まれたテーマ',
+        paper: Object.keys(PAPERS).join('、') + ' のどれか'
+      }[lack[0]]}）。それを足して、もう一度 begin してください。`);
+      if (lack.length) throw new Bad('まだ紙は出していません。' + ASK);
       const id = this.newId(12),
         r = {
           sheet: id + this.newId(24),
@@ -586,11 +597,13 @@ export class Core {
           y1: r1(Math.max(...v.map(q => q[1])) + m)
         });
       }
+      const shape = advise(r);
       const o = out({
         words: r.words,
         image_url: `${this.base}/r/${r.id}.png`,
         strokes,
-        ...state(r)
+        ...state(r),
+        ...(shape ? { shape } : {})
       });
       o.content.push({
         type: 'image',
@@ -603,7 +616,14 @@ export class Core {
       const r = await this.load(a, true, true);
       if (!r.ops.some(o => o.op === 'stroke')) throw new Bad('まだ何も書いていません');
       if (a.without_name !== true && r.ops.length < MAX_OPS[kindOf(r)] - 2 && !signed(r)) throw new Bad('名前が、まだ書かれていません。小筆（small）を dip して、紙の左側に自分の名前を小さく縦に書いてから、もう一度 finish してください。頼んだ人に名前はいらないと言われているときは、without_name を true にしてください。');
-      r.comment = str(a.comment, 200, 'comment');
+      const comment = str(a.comment, 200, 'comment'),
+        shape = a.keep_shape === true || r.told >= 2 ? null : advise(r, true);
+      if (shape) { // 形が大きく離れているときは、骨組みを渡して書き直してもらう。止まり続けないよう、1枚につき2度まで
+        r.told = (r.told || 0) + 1;
+        await this.store.put(r);
+        throw new Bad('まだ仕上げていません。次にすることは、finish ではなく begin です。' + JSON.stringify(shape) + ' 頼んだ人が草書などの崩した字を望んでいるか、あなたがわざとこの形にしたときだけ、keep_shape を true にして finish してください。うまく書けなかっただけなら、書き直してください。');
+      }
+      r.comment = comment;
       r.done = this.now();
       r.last = this.now();
       await this.store.put(r);

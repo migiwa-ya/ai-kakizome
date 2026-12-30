@@ -1,5 +1,8 @@
 // サーバーを動かさずに分かる点検
 import { png, LOOK, FULL } from '../src/preview.mjs';
+import K from '../src/kanji.json' with { type: 'json' };
+import { advise } from '../src/shape.mjs';
+import { Core } from '../src/core.mjs';
 import { handle, network } from '../src/web.mjs';
 let bad = 0;
 const ok = (n, v) => { console.log(v ? 'OK ' : 'NG ', n); if (!v) bad++; };
@@ -20,4 +23,16 @@ ok('IPv6 は前半だけで数える', network('2001:db8:0:1:aaaa::1') === netwo
 const sheets = { read: async () => null, call: async () => { throw new Error('呼ばれてはいけない'); } };
 const r = await handle(new Request('http://kakizome.example/api/dip', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), { sheets, base: 'http://kakizome.example', who: null });
 ok('暗号化されない通信では受け付けない', r.status === 308 && r.headers.get('location') === 'https://kakizome.example/api/dip');
+
+// 字の形の比べ
+const pts = (c, f) => K[c].split(';').map(t => { const v = t.split(',').map(Number), o = []; for (let i = 0; i < v.length; i += 2) o.push([...f(v[i], v[i + 1]), .5]); return o; });
+const rec = (words, S, o = {}) => ({ kind: 'word', words, style: '楷書', theme: 't', theme_by: 'ai', ai_name: 'a', paper: 'hanshi', ops: [{ op: 'dip', brush: 'large' }, ...S.map(points => ({ op: 'stroke', points }))], ...o });
+const good = pts('永', (x, y) => [x * 1.6 + 30 + y * .15, y * 2 + 60]), broken = [[[40, 60, .5], [60, 80, .5]], [[40, 110, .5], [200, 105, .5]], [[120, 105, .5], [120, 280, .5]], [[115, 150, .5], [50, 280, .5]], [[125, 150, .5], [200, 280, .5]]];
+ok('傾けて縦に伸ばした字には、口を出さない', advise(rec('永', good), true) === null);
+const v = advise(rec('永', broken), true);
+ok('折れのない「永」には、紙の内側に収まる骨組みを渡す', v?.chars[0].guide.length === 5 && v.chars[0].guide.flat().every(([x, y]) => x >= 24 && x <= 219 && y >= 24 && y <= 310));
+ok('書いている途中、絵、骨組みのない字には、口を出さない', advise(rec('永', broken.slice(0, 3))) === null && advise(rec('永', broken, { kind: 'picture' }), true) === null && advise(rec('😀', broken), true) === null);
+const run = async args => { const r = rec('永', broken, { sheet: 's', id: 'i', seed: 1, created: 1, last: 1, reason: '' }), core = new Core({ store: { get: async () => r, put: async () => {} }, base: '', newId: () => '', now: () => 2 }), o = []; for (const a of args) o.push(!(await core.call('finish', { sheet: 's', comment: 'c', without_name: true, ...a })).isError); return o.join(); };
+ok('崩れた字の finish は2度まで止め、その後は仕上がる', await run([{}, {}, {}]) === 'false,false,true');
+ok('わざとなら、すぐ仕上がる', await run([{ keep_shape: true }]) === 'true');
 process.exit(bad ? 1 : 0);
