@@ -1,4 +1,5 @@
 // サーバーを動かさずに分かる点検
+import { Sim } from '../src/sim.mjs';
 import { png, LOOK, FULL } from '../src/preview.mjs';
 import K from '../src/kanji.json' with { type: 'json' };
 import { advise, nameGuide } from '../src/shape.mjs';
@@ -42,4 +43,17 @@ ok('書いている途中、絵、骨組みのない字には、口を出さな�
 const run = async args => { const r = rec('永', broken, { sheet: 's', id: 'i', seed: 1, created: 1, last: 1, reason: '' }), core = new Core({ store: { get: async () => r, put: async () => {} }, base: '', newId: () => '', now: () => 2 }), o = []; for (const a of args) o.push(!(await core.call('finish', { sheet: 's', comment: 'c', without_name: true, ...a })).isError); return o.join(); };
 ok('崩れた字の finish は2度まで止め、その後は仕上がる', await run([{}, {}, {}]) === 'false,false,true');
 ok('わざとの申し出は、一度止まった後だけ効く', await run([{ keep_shape: true }, { keep_shape: true }]) === 'false,true');
+const wait = calm => {
+  const q = new Sim({ size: 1.9, calm });
+  q.dip(.8, 1);
+  q.stroke([{ x: 60, y: 60, p: .45 }, { x: 120, y: 60, p: .45 }], 100);
+  let n = 0;
+  for (; n < 300; n++) { q.ink_(1 / 60); if (calm && n % 6 === 5 && q.calm((299 - n) / 60)) break; }
+  q.rest();
+  return { n, q };
+};
+const [w0, w1] = [wait(0), wait(400)];
+let diff = 0, inked = 0;
+for (let i = 0; i < w0.q.n; i++) { const d = w0.q.dens(i); if (d > .02) { inked++; diff += Math.abs(d - w1.q.dens(i)); } }
+ok('乾くのを待つ計算は早く終わり、絵はほとんど変わらない', w1.n < 150 && diff / inked < .015);
 process.exit(bad ? 1 : 0);

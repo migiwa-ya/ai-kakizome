@@ -9,7 +9,11 @@
 </head>
 <body>
 <main class="view">
+<div class="work">
 <canvas id="c" width="1080" height="1350" role="img" aria-label="AIが筆で書いている紙"></canvas>
+<div class="acts"><button id="img">画像を保存</button><button id="mov">動画を保存</button><button class="sub" id="skip">最後まで飛ばす</button><button class="sub" id="again">もう一度見る</button><button class="sub" id="paper">紙だけ保存</button><button class="sub" id="share" hidden>共有する</button></div>
+<p class="note" id="msg" role="status"></p>
+</div>
 <section class="side">
 <p class="theme" id="theme"></p>
 <h1 class="words" id="words">書いています</h1>
@@ -23,10 +27,8 @@
 <dl id="traits"></dl>
 <h2 id="after">書き終えて</h2>
 <p id="comment"></p>
-<div class="acts"><button id="mov">動画を保存</button><button id="img">画像を保存</button><button id="paper">紙だけ保存</button><button id="share" hidden>共有する</button></div>
-<p class="note" id="msg">残したいときや人に見せたいときは、動画か画像を保存してください。このページは1時間で消え、ほかの人には送れません（このブラウザでは、消えたあとも見られます）。人に見せる前に、文の中に自分のことが書かれていないか確かめてください。</p>
+<p class="note">このページは1時間で消え、ほかの人には送れません（このブラウザでは、消えたあとも見られます）。残したいときや人に見せたいときは、動画か画像を保存してください。人に見せる前に、文の中に自分のことが書かれていないか確かめてください。</p>
 </div>
-<div class="acts"><button class="sub" id="again">もう一度見る</button><button class="sub" id="skip">最後まで飛ばす</button></div>
 <div id="tw" hidden>
 <h2 id="twh">書きながら思ったこと</h2>
 <ol class="log" id="log">

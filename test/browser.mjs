@@ -42,7 +42,9 @@ async function view() {
   const id = view_url.split('=').pop(), x = await b.newContext(devices['Pixel 7']), p = watch(await x.newPage());
   await p.goto(view_url); await p.waitForFunction(() => !document.getElementById('done').hidden);
   ok('入力した文字は、文字のまま出る', await p.textContent('#words') === `「${begin.words}」` && await p.textContent('#reason') === begin.reason && await p.locator('main img, main b, main script').count() === 0);
-  await p.click('#skip');
+  ok('再生の途中でも、画像を保存できる', await (async () => { const n = await p.textContent('#img'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#img')]); return n === '途中の画像を保存' && !!d; })());
+  ok('ボタンは、作品のすぐ下にある', await p.evaluate(() => { const c = document.getElementById('c').getBoundingClientRect(), m = document.getElementById('img').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return m.top >= c.bottom && m.top - c.bottom < 40 && t.top > m.bottom; }));
+  await p.click('#skip'); await p.waitForFunction(() => document.getElementById('msg').textContent.startsWith('仕上がりました'));
   for (const i of ['img', 'paper']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#' + i)]); await d.saveAs(path.join(OUT, i + '.png')); ok(d.suggestedFilename() + ' を保存できる', fs.statSync(path.join(OUT, i + '.png')).size > 50000); }
   ok('スマホの幅からはみ出さない', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.route('**/r/*', q => q.fulfill({ status: 404, body: '' }));

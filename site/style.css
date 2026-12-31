@@ -66,11 +66,26 @@ button.sub {
 }
 .view canvas {
   display:block;
-  height:min(calc(100vh - 40px),1350px);
+  height:min(calc(100vh - 170px),1350px);
   max-width:100%;
   aspect-ratio:4/5;
   object-fit:contain;
   border-radius:6px;
+}
+.work {
+  min-width:0;
+}
+.work .acts {
+  margin:14px 0 6px;
+  max-width:max(320px,min(calc((100vh - 170px)*.8),1080px));
+}
+.work .note {
+  margin:0;
+  max-width:max(320px,min(calc((100vh - 170px)*.8),1080px));
+}
+button:disabled {
+  opacity:.45;
+  cursor:default;
 }
 .side {
   padding:12px 0;
@@ -191,6 +206,10 @@ pre {
     width:100%;
     height:auto;
     border-radius:0;
+  }
+  .work .acts,.work .note {
+    max-width:none;
+    margin:12px 16px 0;
   }
   .side {
     padding:20px;

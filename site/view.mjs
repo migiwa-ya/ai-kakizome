@@ -397,6 +397,7 @@ function pace() {
 async function run(fast) {
   if (running) return;
   running = true;
+  bar();
   const my = gen,
     live = () => my === gen,
     ps = pace();
@@ -472,9 +473,13 @@ async function run(fast) {
         ly: e.ly
       };
       const n = Math.round(rec.wait * 60);
-      for (let j = 0, q = Math.ceil(n / ps.dry); j < n; j += q) {
+      for (let j = 0, q = Math.ceil(n / ps.dry), still = false; j < n; j += q) {
         if (!live()) return;
-        for (let m = 0; m < Math.min(q, n - j); m++) S.ink_(1 / 60);
+        for (let m = 0; m < Math.min(q, n - j) && !still; m++) {
+          S.ink_(1 / 60);
+          if ((j + m) % 6 === 5) still = S.calm((n - j - m - 1) / 60);
+        }
+        if (still && fast()) break;
         if (!fast()) {
           draw();
           await raf();
@@ -505,9 +510,27 @@ async function run(fast) {
     }
   } finally {
     running = false;
+    bar();
   }
 }
-let skipping = false;
+let skipping = false,
+  taping = false, // 録画の間は、案内とボタンを変えない
+  state = '';
+// ボタンの使える・使えないと、いまできることの説明をそろえる
+function bar() {
+  if (taping) return;
+  const s = !rec ? '' : !rec.done ? 'writing' : running || ending < 1 ? 'playing' : 'done';
+  $('mov').disabled = !rec?.done;
+  $('skip').disabled = s === 'done';
+  $('share').hidden = !rec?.done || !navigator.canShare;
+  if (s === state) return;
+  state = s;
+  const mid = s !== 'done',
+    d = rec && pic() ? '描' : '書';
+  text('img', mid ? '途中の画像を保存' : '画像を保存');
+  text('paper', mid ? '途中の紙だけ保存' : '紙だけ保存');
+  text('msg', s === 'writing' ? `AIがまだ${d}いています。画像は、途中でも保存できます。動画は、AIが${d}き終わると保存できます。` : s === 'playing' ? `${d}く様子を再生しています。いま保存すると、見えている所までの画像になります。仕上がりは「最後まで飛ばす」を押してから保存してください。` : s === 'done' ? '仕上がりました。画像はすぐ保存できます。動画は、書く様子を録るので1〜2分かかります。' : '');
+}
 const text = (i, t) => {
   $(i).textContent = t;
 };
@@ -540,7 +563,6 @@ function side() {
       return [x, y];
     }));
     $('done').hidden = false;
-    $('share').hidden = !navigator.canShare;
   }
 }
 // 仕上がった作品は、このブラウザに残す（新しい40枚まで）
@@ -608,7 +630,9 @@ async function restart() {
   reset();
 }
 const busy = b => {
+  taping = b;
   for (const i of ['mov', 'img', 'paper', 'share', 'again', 'skip']) $(i).disabled = b;
+  if (!b) bar();
 };
 $('again').onclick = async () => {
   await restart();
@@ -620,9 +644,12 @@ $('skip').onclick = () => {
 const finish = async () => {
   if (ending < 1 || running) {
     skipping = true;
+    text('msg', '最後まで書き上げています。そのままお待ちください。');
+    await raf();
     while (running) await raf();
     ending = 1;
     draw();
+    bar();
   }
 };
 // 画像：テーマと紙だけを、大きく描き直す。only なら紙だけ
@@ -680,11 +707,11 @@ const saved = async (p, t) => {
   }
 };
 $('img').onclick = async () => {
-  await finish();
-  await saved(save(await blob(), 'ai-kakizome.png'), '画像を保存しました。');
+  if (skipping) await finish();
+  await saved(save(await blob(), 'ai-kakizome.png'), rec.done && ending === 1 ? '画像を保存しました。' : '途中までの画像を保存しました。');
 };
 $('paper').onclick = async () => {
-  await finish();
+  if (skipping) await finish();
   await saved(save(await blob(true), 'ai-kakizome-paper.png'), '紙だけの画像を保存しました。');
 };
 let movie;
@@ -723,7 +750,7 @@ $('mov').onclick = async () => {
     const b = movie || (await record()),
       mp4 = b.type.includes('mp4');
     await save(b, 'ai-kakizome.' + (mp4 ? 'mp4' : 'webm'));
-    text('msg', mp4 ? '動画を保存しました。' : '動画を保存しました（WebM 形式）。X に付けられないときは、別のブラウザで保存してください。');
+    text('msg', mp4 ? '動画を保存しました。ファイルが見当たらないときは、もう一度「動画を保存」を押すと、すぐ保存できます。' : '動画を保存しました（WebM 形式）。X に付けられないときは、別のブラウザで保存してください。');
   } catch (e) {
     text('msg', e.message);
   }

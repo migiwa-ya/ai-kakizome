@@ -46,7 +46,8 @@ export const DEFAULTS = {
   D: 110,
   evap: 0.05,
   filter: 0.55,
-  fix: 0.5
+  fix: 0.5,
+  calm: 400
 };
 export function rng(a) {
   return () => {
@@ -387,6 +388,7 @@ export class Sim {
         L,
         R
       } = this;
+    let moved = 0;
     const ab = Math.min(1, 12 * dt),
       D = Math.min(.11, o.D * dt / 9 * (o.res / 3) ** 2),
       ev = Math.exp(-o.evap * dt),
@@ -442,6 +444,7 @@ export class Sim {
           dw[t] += f;
           dp[s] -= m;
           dp[t] += m;
+          moved += m;
           dg[s] -= gg;
           dg[t] += gg;
         }
@@ -498,6 +501,14 @@ export class Sim {
     this.L = L2;
     this.R = R2;
     if (by1 >= 0) this.touch(bx0, by0, bx1, by1);
+    this.moved = moved; // この1回で、墨の粒が隣へ動いた量
+  }
+  // 乾くのを待つ間、残り sec 秒で動く墨がごくわずかなら、待つのをやめて乾いたことにする
+  calm(sec) {
+    if (this.o.wash || this.moved * 120 * sec > this.o.calm) return false;
+    const e = Math.exp(-this.o.evap * sec * 2);
+    for (let y = 1; y < this.H - 1; y++) for (let i = y * this.W + this.L[y], z = y * this.W + this.R[y]; i <= z; i++) this.w[i] *= e;
+    return true;
   }
   // 書いた画が落ち着いたら、広がりを止める（次の画の計算を軽くする）
   rest() {
