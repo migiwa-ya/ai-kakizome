@@ -520,16 +520,13 @@ let skipping = false,
 function bar() {
   if (taping) return;
   const s = !rec ? '' : !rec.done ? 'writing' : running || ending < 1 ? 'playing' : 'done';
-  $('mov').disabled = !rec?.done;
+  for (const i of ['img', 'paper', 'mov']) $(i).disabled = !rec?.done;
   $('skip').disabled = s === 'done';
   $('share').hidden = !rec?.done || !navigator.canShare;
   if (s === state) return;
   state = s;
-  const mid = s !== 'done',
-    d = rec && pic() ? '描' : '書';
-  text('img', mid ? '途中の画像を保存' : '画像を保存');
-  text('paper', mid ? '途中の紙だけ保存' : '紙だけ保存');
-  text('msg', s === 'writing' ? `AIがまだ${d}いています。画像は、途中でも保存できます。動画は、AIが${d}き終わると保存できます。` : s === 'playing' ? `${d}く様子を再生しています。いま保存すると、見えている所までの画像になります。仕上がりは「最後まで飛ばす」を押してから保存してください。` : s === 'done' ? '仕上がりました。画像はすぐ保存できます。動画は、書く様子を録るので1〜2分かかります。' : '');
+  const d = rec && pic() ? '描' : '書';
+  text('msg', s === 'writing' ? `AIがまだ${d}いています。${d}き終わると、画像と動画を保存できます。` : s === 'playing' ? '再生の途中でも、仕上がった画像を保存できます。動画は、書く様子を録るので1〜2分かかります。'.replace('書', d) : s === 'done' ? '仕上がりました。画像はすぐ保存できます。動画は、書く様子を録るので1〜2分かかります。'.replace('書', d) : '');
 }
 const text = (i, t) => {
   $(i).textContent = t;
@@ -644,7 +641,7 @@ $('skip').onclick = () => {
 const finish = async () => {
   if (ending < 1 || running) {
     skipping = true;
-    text('msg', '最後まで書き上げています。そのままお待ちください。');
+    text('msg', '仕上がりまで進めています。そのままお待ちください。');
     await raf();
     while (running) await raf();
     ending = 1;
@@ -707,11 +704,11 @@ const saved = async (p, t) => {
   }
 };
 $('img').onclick = async () => {
-  if (skipping) await finish();
-  await saved(save(await blob(), 'ai-kakizome.png'), rec.done && ending === 1 ? '画像を保存しました。' : '途中までの画像を保存しました。');
+  await finish();
+  await saved(save(await blob(), 'ai-kakizome.png'), '画像を保存しました。');
 };
 $('paper').onclick = async () => {
-  if (skipping) await finish();
+  await finish();
   await saved(save(await blob(true), 'ai-kakizome-paper.png'), '紙だけの画像を保存しました。');
 };
 let movie;
