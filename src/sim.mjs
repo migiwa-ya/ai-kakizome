@@ -56,6 +56,8 @@ export const points = o => o.points.map(([x, y, p, v, hold, t = 0, d = 0]) => {
   const a = (d || 0) * Math.PI / 180;
   return { x, y, p, v, hold, lx: (t || 0) * Math.cos(a), ly: (t || 0) * Math.sin(a) };
 });
+// 一画ごとに乾くのを待つ回数（1/60 秒）。字は1秒で、にじみがほぼ出そろう。絵はぼかしが変わるので縮めない
+export const drying = rec => Math.round((rec.kind === 'picture' ? rec.wait : Math.min(1, rec.wait)) * 60);
 export function rng(a) {
   return () => {
     a |= 0;
@@ -396,7 +398,7 @@ export class Sim {
   }
   // 墨の計算を dt 進める
   ink_(dt) {
-    if (!this.o.wash) return this.ink1(dt); // 字は1回で足りる。絵は濃淡の混ざり方が変わるので2回に分ける
+    if (!this.o.wash) return this.inkWord(dt); // 絵は濃淡の混ざり方が変わるので、2回に分けて細かく計算する
     this.ink1(dt / 2);
     this.ink1(dt / 2);
   }
@@ -536,6 +538,98 @@ export class Sim {
     this.R = R2;
     if (by1 >= 0) this.touch(bx0, by0, bx1, by1);
     this.moved = moved; // この1回で、墨の粒が隣へ動いた量
+  }
+  // 字のとき。流れをその場で書き込み、ゆっくり進むこと（乾く・定着する・範囲が広がる）は4回に1回まとめて計算する
+  inkWord(dt) {
+    this.time += dt;
+    const { o, W, H, S, Ps, w, Pm, Pf, G, cap, ic, th, kx, ky, L, R } = this,
+      ab = Math.min(1, 12 * dt), D = Math.min(.21, o.D * dt / 9 * (o.res / 3) ** 2), eps = o.eps, keep = 1 - o.filter,
+      slow = (this.turn = (this.turn || 0) + 1) % 4 === 0;
+    let moved = 0;
+    for (let y = 1; y < H - 1; y++) {
+      if (R[y] < 0) continue;
+      for (let i = y * W + L[y], e = y * W + R[y]; i <= e; i++) {
+        const s = S[i];
+        if (s > 1e-5) {
+          const r = cap[i] - w[i], a = r > 0 ? (ab * r < s ? ab * r : s) : 0;
+          if (a > 0) {
+            const m = Ps[i] * a / s;
+            w[i] += a;
+            S[i] = s - a;
+            Ps[i] -= m;
+            Pm[i] += m;
+          }
+        }
+      }
+    }
+    if (o.spread) for (let y = 1; y < H - 1; y++) {
+      if (R[y] < 0) continue;
+      for (let i = y * W + L[y], e = y * W + R[y]; i <= e; i++) {
+        for (let q = 0; q < 2; q++) {
+          const j = q ? i + W : i + 1, a = w[i] * ic[i], b = w[j] * ic[j], d = a - b;
+          if (d < eps && d > -eps) continue;
+          const s = d > 0 ? i : j, t = d > 0 ? j : i, ws = d > 0 ? a : b;
+          let mob = ws * 1.4 - .05;
+          if (mob <= 0) continue;
+          if (mob > 1) mob = 1;
+          let g = G[s] / (w[s] + S[s] + .03);
+          if (g > 1.3) g = 1.3;
+          if (w[t] < .02 && ws < th[t] * (.35 + 2.2 * g)) continue;
+          const f = D * (d > 0 ? d : -d) * (q ? ky[i] : kx[i]) * mob / (1 + 3 * g * g);
+          if (f < 1e-6) continue;
+          let r = f / w[s];
+          if (r > .24) r = .24;
+          const m = Pm[s] * r * keep, gg = G[s] * r;
+          w[s] -= f;
+          w[t] += f;
+          Pm[s] -= m;
+          Pm[t] += m;
+          G[s] -= gg;
+          G[t] += gg;
+          moved += m;
+        }
+      }
+    }
+    this.moved = moved;
+    if (!slow) return;
+    const ev = Math.exp(-o.evap * dt * 4), fx = 1 - Math.exp(-o.fix * dt * 4),
+      L2 = this.L2 || (this.L2 = new Int32Array(H)), R2 = this.R2 || (this.R2 = new Int32Array(H));
+    L2.fill(1e9);
+    R2.fill(-1);
+    let bx0 = W, bx1 = -1, by0 = H, by1 = -1;
+    for (let y = 1; y < H - 1; y++) {
+      const l = Math.min(L[y], L[y - 1]), rr = Math.max(R[y], R[y - 1]);
+      if (rr < 0) continue;
+      let a = 1e9, z = -1;
+      for (let x = Math.max(1, l - 1), e = Math.min(W - 2, rr + 1), i = y * W + x; x <= e; x++, i++) {
+        if (w[i] > .004 || S[i] > 1e-4) {
+          w[i] *= ev;
+          S[i] *= ev;
+          const m = Pm[i] * fx;
+          Pm[i] -= m;
+          Pf[i] += m;
+          if (x < a) a = x;
+          z = x;
+        } else if (Pm[i]) {
+          Pf[i] += Pm[i];
+          Pm[i] = 0;
+        }
+      }
+      if (z < 0) continue;
+      if (y < by0) by0 = y;
+      by1 = y;
+      for (let q = Math.max(1, y - 2); q <= Math.min(H - 2, y + 2); q++) {
+        if (a - 2 < L2[q]) L2[q] = Math.max(1, a - 2);
+        if (z + 2 > R2[q]) R2[q] = Math.min(W - 2, z + 2);
+      }
+      if (a < bx0) bx0 = a;
+      if (z > bx1) bx1 = z;
+    }
+    this.L2 = L;
+    this.R2 = R;
+    this.L = L2;
+    this.R = R2;
+    if (by1 >= 0) this.touch(bx0, by0, bx1, by1);
   }
   // 乾くのを待つ間、残り sec 秒で動く墨がごくわずかなら、待つのをやめて乾いたことにする
   calm(sec) {

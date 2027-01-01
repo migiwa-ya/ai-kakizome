@@ -1,4 +1,4 @@
-import { Sim, PAPERS, BRUSHES, points } from '/sim.mjs';
+import { Sim, PAPERS, BRUSHES, points, drying } from '/sim.mjs';
 const EMB = typeof host === 'undefined' ? null : host; // チャットの中で動くとき
 const $ = i => document.getElementById(i),
   id = new URLSearchParams(location.search).get('id') || location.pathname.split('/').pop(),
@@ -382,7 +382,7 @@ function pace() {
   };
 }
 async function run(fast) {
-  if (running) return;
+  if (running || ending >= 1) return; // 仕上がった後に、途中の計算で描き直さない
   running = true;
   bar();
   const my = gen,
@@ -467,7 +467,7 @@ async function run(fast) {
         lx: e.lx,
         ly: e.ly
       };
-      const n = Math.round(rec.wait * 60);
+      const n = drying(rec);
       for (let j = 0, q, still = false; j < n; j += q) {
         if (!live()) return;
         q = fast() ? 6 : Math.ceil(n / ps.dry);

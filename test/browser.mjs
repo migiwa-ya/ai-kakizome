@@ -47,6 +47,7 @@ async function view() {
   await done(); const full = await sum();
   await p.reload(); await p.waitForSelector('#skip:not([hidden])'); await p.click('#skip'); await done();
   const fast = await sum(); ok('飛ばしても、最後まで見たときと同じ絵になる', full.length === fast.length && full.every((v, i) => Math.abs(v - fast[i]) <= 1)); // 1 は描画の丸めの差
+  await p.waitForTimeout(4500); ok('飛ばした後、時間がたっても絵が変わらない', fast.equals(await sum()));
   await p.click('#again'); await p.waitForSelector('#skip:not([hidden])'); const t0 = Date.now(); await p.click('#skip'); await done();
   ok(`計算が済んでいれば、すぐ仕上がる（${Date.now() - t0} ミリ秒）`, Date.now() - t0 < 1500);
   ok('ボタンは、作品のすぐ下にある', await p.evaluate(() => { const c = document.getElementById('c').getBoundingClientRect(), m = document.getElementById('img').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return m.top >= c.bottom && m.top - c.bottom < 40 && t.top > m.bottom; }));

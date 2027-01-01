@@ -1,5 +1,5 @@
 // 再生とは別に、仕上がりの絵を先に計算しておく（画面を止めないよう、別の流れで動かす）
-import { Sim, points } from '/sim.mjs';
+import { Sim, points, drying } from '/sim.mjs';
 let S, k = 0;
 onmessage = ({ data: rec }) => {
   S ||= new Sim({ paper: rec.paper, seed: rec.seed, wash: rec.kind === 'picture' });
@@ -10,7 +10,7 @@ onmessage = ({ data: rec }) => {
     else {
       if (o.drop) S.drop(...o.drop);
       S.stroke(points(o), o.speed);
-      const n = Math.round(rec.wait * 60);
+      const n = drying(rec);
       for (let j = 0; j < n; j++) {
         S.ink_(1 / 60);
         if (j % 6 === 5 && S.calm((n - j - 1) / 60)) break;
