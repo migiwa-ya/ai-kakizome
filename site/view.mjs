@@ -55,6 +55,7 @@ function reset() {
   off.height = S.H;
   og = off.getContext('2d');
   S.dirty = [0, 0, S.W - 1, S.H - 1];
+  base = null;
   k = 0;
   thought = '';
   hand = null;
@@ -62,6 +63,14 @@ function reset() {
   wet = null;
   ripple = 0;
 }
+// 動かない物（机・紙・影・硯）は一度だけ描いて取っておき、紙は変わった所だけ描き直す
+let back, base, bar0, stale;
+const layer = (w, h) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')];
+};
 function flush() {
   const d = S.dirty;
   if (!d) return;
@@ -74,6 +83,10 @@ function flush() {
   const m = og.createImageData(x1 - x0 + 1, y1 - y0 + 1);
   S.paint(m.data, x1 - x0 + 1, x0, y0, x1, y1);
   og.putImageData(m, x0, y0);
+  soil(x0, y0, x1, y1);
+}
+function soil(x0, y0, x1, y1) {
+  stale = stale ? [Math.min(stale[0], x0), Math.min(stale[1], y0), Math.max(stale[2], x1), Math.max(stale[3], y1)] : [x0, y0, x1, y1];
 }
 function wrap(t, w) {
   const o = [];
@@ -106,38 +119,54 @@ function paint() {
     sc = Math.min(A.w / PW, A.h / PH),
     X = x => A.x + (x - PW / 2) * sc,
     Y = y => A.y + (y - PH / 2) * sc;
-  g.drawImage(felt, 0, 0);
-  g.save();
-  g.translate(A.x, A.y);
-  g.shadowColor = '#0008';
-  g.shadowBlur = 14;
-  g.shadowOffsetY = 5;
-  g.fillStyle = '#f7f4eb';
-  g.fillRect(-PW * sc / 2, -PH * sc / 2, PW * sc, PH * sc);
-  g.shadowColor = 'transparent';
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(off, -PW * sc / 2, -PH * sc / 2, PW * sc, PH * sc);
+  const w0 = PW * sc, h0 = PH * sc, x0 = A.x - w0 / 2, y0 = A.y - h0 / 2;
+  if (!base) {
+    let b;
+    [back, b] = layer(CW, CH);
+    b.drawImage(felt, 0, 0);
+    b.save();
+    b.shadowColor = '#0008';
+    b.shadowBlur = 14;
+    b.shadowOffsetY = 5;
+    b.fillStyle = '#f7f4eb';
+    b.fillRect(x0, y0, w0, h0);
+    b.restore();
+    stone(b);
+    base = layer(CW, CH);
+    base[1].imageSmoothingQuality = 'high';
+    base[1].drawImage(back, 0, 0);
+    stale = [0, 0, S.W - 1, S.H - 1];
+    // 文鎮
+    const w = PW * .8 * sc, h = 12 * sc, q = (bar0 = layer(Math.ceil(w) + 40, Math.ceil(h) + 40))[1], f = q.createLinearGradient(0, 20, 0, 20 + h);
+    f.addColorStop(0, '#5c626b');
+    f.addColorStop(.35, '#b9bec6');
+    f.addColorStop(1, '#3a3f47');
+    q.shadowColor = '#0007';
+    q.shadowBlur = 8;
+    q.shadowOffsetY = 4;
+    q.fillStyle = f;
+    q.beginPath();
+    q.roundRect(20, 20, w, h, 3);
+    q.fill();
+  }
+  if (stale) {
+    const b = base[1], t = w0 / S.W, x = Math.floor(x0 + stale[0] * t) - 2, y = Math.floor(y0 + stale[1] * t) - 2;
+    b.save();
+    b.beginPath();
+    b.rect(x, y, Math.ceil(x0 + (stale[2] + 1) * t) + 2 - x, Math.ceil(y0 + (stale[3] + 1) * t) + 2 - y);
+    b.clip();
+    b.drawImage(back, 0, 0);
+    b.drawImage(off, x0, y0, w0, h0);
+    b.restore();
+    stale = null;
+  }
+  g.drawImage(base[0], 0, 0);
   if (!pic() || ending < 1) {
     g.globalAlpha = pic() ? 1 - ending : 1;
-    const w = PW * .8 * sc,
-      h = 12 * sc,
-      x = -w / 2,
-      y = (-PH / 2 + 6) * sc,
-      q = g.createLinearGradient(0, y, 0, y + h);
-    q.addColorStop(0, '#5c626b');
-    q.addColorStop(.35, '#b9bec6');
-    q.addColorStop(1, '#3a3f47');
-    g.shadowColor = '#0007';
-    g.shadowBlur = 8;
-    g.shadowOffsetY = 4;
-    g.fillStyle = q;
-    g.beginPath();
-    g.roundRect(x, y, w, h, 3);
-    g.fill();
+    g.drawImage(bar0[0], A.x - PW * .4 * sc - 20, y0 + 6 * sc - 20);
     g.globalAlpha = 1;
   }
-  g.restore();
-  stone();
+  if (ripple > 0) waves();
   if (hand) {
     const b = brushSize * Math.max(sc, 1.9) / 1.4,
       ln = [hand.lx || 0, hand.ly || 0],
@@ -149,6 +178,10 @@ function paint() {
     g.lineCap = 'round';
     if (!sink) {
       g.save();
+      const sx = [x + up * .7 + 4, x + 150 + up + ln[0] * 90], sy = [y + up * .4 + 3, y + 46 + up * .4 + ln[1] * 110], e = 4 * b + 18;
+      g.beginPath();
+      g.rect(Math.min(...sx) - e, Math.min(...sy) - e, Math.abs(sx[1] - sx[0]) + 2 * e, Math.abs(sy[1] - sy[0]) + 2 * e);
+      g.clip();
       g.filter = 'blur(5px)';
       g.strokeStyle = '#0005';
       g.lineWidth = 8 * b;
@@ -232,7 +265,7 @@ function paint() {
 // 硯。画面の右下に置く
 const SX = 984,
   SY = 860;
-function stone() {
+function stone(g) {
   g.save();
   g.shadowColor = '#0009';
   g.shadowBlur = 14;
@@ -259,13 +292,20 @@ function stone() {
   g.beginPath();
   g.ellipse(SX - 8, SY + 4, 44, 12, 0, 3.3, 5.2);
   g.stroke();
-  if (ripple > 0) {
-    g.strokeStyle = `rgba(255,255,255,${.3 * ripple})`;
-    for (const d of [18, 34]) {
-      g.beginPath();
-      g.ellipse(SX, SY + 34, d * (2 - ripple), d * .42 * (2 - ripple), 0, 0, 7);
-      g.stroke();
-    }
+  g.restore();
+}
+// 墨の波紋
+function waves() {
+  g.save();
+  g.beginPath();
+  g.roundRect(SX - 60, SY - 24, 120, 112, 9);
+  g.clip();
+  g.lineWidth = 2;
+  g.strokeStyle = `rgba(255,255,255,${.3 * ripple})`;
+  for (const d of [18, 34]) {
+    g.beginPath();
+    g.ellipse(SX, SY + 34, d * (2 - ripple), d * .42 * (2 - ripple), 0, 0, 7);
+    g.stroke();
   }
   g.restore();
 }
@@ -684,6 +724,7 @@ async function jump() {
       if (ready) {
         og.putImageData(new ImageData(ready, S.W, S.H), 0, 0);
         S.dirty = null;
+        soil(0, 0, S.W - 1, S.H - 1);
         hand = null;
         ripple = 0;
         k = rec.ops.length;
@@ -795,10 +836,10 @@ async function encode() {
     cv.height = CH;
     g = cv.getContext('2d');
     // 画面の1コマは 1/60 秒。2回に1回だけ描いて、毎秒30コマにする
-    tape = async () => {
+    tape = async still => {
       if (err) throw err;
       if (k0++ % 2 === 0) {
-        paint();
+        if (still !== true) paint();
         const f = new VideoFrame(cv, { timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps) });
         enc.encode(f, { keyFrame: n++ % 60 === 0 });
         f.close();
@@ -811,7 +852,7 @@ async function encode() {
       }
     };
     await run(() => false);
-    for (let i = 0; i < 300; i++) await tape(); // 仕上がりを5秒見せる
+    for (let i = 0; i < 300; i++) await tape(true); // 仕上がりを5秒見せる
     await enc.flush();
     if (err || !avcC || frames.length !== n) throw err || new Error('コマが足りない');
     return mp4({ width: CW, height: CH, fps, avcC, frames });
