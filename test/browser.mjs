@@ -42,16 +42,20 @@ async function view() {
   const id = view_url.split('=').pop(), x = await b.newContext(devices['Pixel 7']), p = watch(await x.newPage());
   await p.goto(view_url); await p.waitForFunction(() => !document.getElementById('done').hidden);
   ok('入力した文字は、文字のまま出る', await p.textContent('#words') === `「${begin.words}」` && await p.textContent('#reason') === begin.reason && await p.locator('main img, main b, main script').count() === 0);
-  const [half] = await Promise.all([p.waitForEvent('download'), p.click('#img')]); await half.saveAs(path.join(OUT, 'mid.png'));
+  ok('再生の間は、保存ボタンを出さない', await p.isVisible('#skip') && !(await p.isVisible('#img')) && !(await p.isVisible('#mov')));
+  const done = () => p.waitForFunction(() => document.getElementById('msg').textContent.startsWith('仕上がりました')), sum = async () => Buffer.from(await p.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 1080, 1350).data; let s = ''; for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i]); return btoa(s); }), 'base64');
+  await done(); const full = await sum();
+  await p.reload(); await p.waitForSelector('#skip:not([hidden])'); await p.click('#skip'); await done();
+  const fast = await sum(); ok('飛ばしても、最後まで見たときと同じ絵になる', full.length === fast.length && full.every((v, i) => Math.abs(v - fast[i]) <= 1)); // 1 は描画の丸めの差
+  await p.click('#again'); await p.waitForSelector('#skip:not([hidden])'); const t0 = Date.now(); await p.click('#skip'); await done();
+  ok(`計算が済んでいれば、すぐ仕上がる（${Date.now() - t0} ミリ秒）`, Date.now() - t0 < 1500);
   ok('ボタンは、作品のすぐ下にある', await p.evaluate(() => { const c = document.getElementById('c').getBoundingClientRect(), m = document.getElementById('img').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return m.top >= c.bottom && m.top - c.bottom < 40 && t.top > m.bottom; }));
-  await p.reload(); await p.waitForFunction(() => !document.getElementById('img').disabled); await p.click('#skip'); await p.waitForFunction(() => document.getElementById('msg').textContent.startsWith('仕上がりました'));
   for (const i of ['img', 'paper']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#' + i)]); await d.saveAs(path.join(OUT, i + '.png')); ok(d.suggestedFilename() + ' を保存できる', fs.statSync(path.join(OUT, i + '.png')).size > 50000); }
-  ok('再生の途中で押しても、仕上がった画像が保存される', fs.readFileSync(path.join(OUT, 'mid.png')).equals(fs.readFileSync(path.join(OUT, 'img.png'))));
   ok('スマホの幅からはみ出さない', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.route('**/r/*', q => q.fulfill({ status: 404, body: '' }));
   await p.goto(view_url); await p.waitForFunction(() => document.getElementById('words').textContent.includes('一'));
   await p.goto(base); ok('サーバーから消えても、このブラウザには残る', (await p.textContent('#list')).includes('一'));
-  if (process.argv.includes('--movie')) { await p.goto(view_url); await p.waitForTimeout(1000); const [d] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('#mov')]), f = path.join(OUT, d.suggestedFilename()); await d.saveAs(f); ok('動画を保存できる：' + d.suggestedFilename(), fs.statSync(f).size > 100000); }
+  if (process.argv.includes('--movie')) { await p.goto(view_url); await p.click('#skip'); await p.waitForSelector('#mov:not([hidden])'); const [d] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('#mov')]), f = path.join(OUT, d.suggestedFilename()); await d.saveAs(f); ok('動画を保存できる：' + d.suggestedFilename(), fs.statSync(f).size > 100000); }
   await x.close();
   return (await (await fetch(`${base}/r/${id}`)).json());
 }

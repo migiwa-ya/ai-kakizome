@@ -47,8 +47,15 @@ export const DEFAULTS = {
   evap: 0.05,
   filter: 0.55,
   fix: 0.5,
-  calm: 400
+  calm: 800,
+  // 水の差がこれより小さい隣どうしは、流れを計算しない
+  eps: .005
 };
+// 記録の点の列を、計算に使う形にする
+export const points = o => o.points.map(([x, y, p, v, hold, t = 0, d = 0]) => {
+  const a = (d || 0) * Math.PI / 180;
+  return { x, y, p, v, hold, lx: (t || 0) * Math.cos(a), ly: (t || 0) * Math.sin(a) };
+});
 export function rng(a) {
   return () => {
     a |= 0;
@@ -85,6 +92,7 @@ export class Sim {
     this.R = new Int32Array(this.H).fill(-1);
     this.rand = rng(o.seed);
     this.makePaper();
+    this.prepare();
     this.makeBrush();
     this.box = null;
     this.time = 0;
@@ -147,6 +155,21 @@ export class Sim {
         m0 = (mot[b * mw + a] * (1 - u) + mot[b * mw + a + 1] * u) * (1 - v) + (mot[(b + 1) * mw + a] * (1 - u) + mot[(b + 1) * mw + a + 1] * u) * v,
         i = y * W + x;
       this.h[i] = clamp(this.h[i] + m0 * .42, 0, 1);
+    }
+  }
+  // にじみの計算で毎回使う割り算を、紙ごとに一度だけ済ませておく
+  prepare() {
+    const { n, W, k, cap } = this,
+      ic = this.ic = new Float32Array(n),
+      th = this.th = new Float32Array(n),
+      kx = this.kx = new Float32Array(n),
+      ky = this.ky = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const kt = k[i] / 1.6;
+      ic[i] = 1 / cap[i];
+      th[i] = .03 + .2 * (kt < 1 ? 1 - kt : 0);
+      if (i + 1 < n) kx[i] = 2 * k[i] * k[i + 1] / (k[i] + k[i + 1]);
+      if (i + W < n) ky[i] = 2 * k[i] * k[i + W] / (k[i] + k[i + W]);
     }
   }
   makeBrush() {
@@ -302,7 +325,8 @@ export class Sim {
     for (const b of this.b) {
       const u = b.u + (b.c - b.u) * split,
         t = tl ? Math.pow(b.t, 1 + tl) : b.t,
-        prof = Math.pow(t, .55 - .2 * tl) * (t > .8 ? Math.sqrt(Math.max(0, 1 - ((t - .8) / .2) ** 2)) * .75 + .25 : 1);
+        prof = tl === 0 && b.prof ? b.prof : Math.pow(t, .55 - .2 * tl) * (t > .8 ? Math.sqrt(Math.max(0, 1 - ((t - .8) / .2) ** 2)) * .75 + .25 : 1);
+      if (tl === 0) b.prof = prof;
       const off = u * R * prof,
         along = t * (d + R * .55 * Math.sqrt(Math.max(0, 1 - b.u * b.u * .8)));
       const bx = tx + ax * along - ay * off,
@@ -327,11 +351,16 @@ export class Sim {
     const o = this.o,
       {
         W,
-        H
+        H,
+        S: Sf,
+        Ps,
+        G,
+        w,
+        h
       } = this,
       dx = gx - b.x,
       dy = gy - b.y,
-      len = Math.hypot(dx, dy),
+      len = Math.sqrt(dx * dx + dy * dy),
       n = Math.max(1, Math.ceil(len / .8));
     const q = o.bristle ? b.q : 1,
       step = dt / n,
@@ -339,6 +368,7 @@ export class Sim {
     // 乾いた毛ほど、紙の出っ張りにしか触れない。速いほど触れにくい
     const sp = len / o.res / dt,
       reach = o.rough ? clamp(1.22 * Math.pow(q, .7) * (1 + .5 * p) - lift - sp / 800 - .02 + b.j * Math.max(0, 1 - q), 0, 1.3) : 2;
+    const base = Math.min(1, 13 * step + .035) * (.25 + .75 * q) * Math.min(1, q * 6) * .55;
     let used = 0;
     for (let i = 1; i <= n; i++) {
       const x = b.x + dx * i / n,
@@ -350,13 +380,14 @@ export class Sim {
         fy = y - yi;
       for (let k = 0; k < 4; k++) {
         const c = (yi + (k >> 1)) * W + xi + (k & 1);
-        if (1 - this.h[c] > reach) continue;
+        if (1 - h[c] > reach) continue;
         const wt = (k & 1 ? fx : 1 - fx) * (k >> 1 ? fy : 1 - fy);
-        const room = Math.max(0, 1.5 - this.S[c] - .5 * this.w[c]);
-        const m = Math.min(1, 13 * step + .035) * (.25 + .75 * q) * Math.min(1, q * 6) * room * wt * .55;
-        this.S[c] += m;
-        this.Ps[c] += m * cc;
-        this.G[c] += m * cc;
+        const room = 1.5 - Sf[c] - .5 * w[c];
+        if (room <= 0) continue;
+        const m = base * room * wt;
+        Sf[c] += m;
+        Ps[c] += m * cc;
+        G[c] += m * cc;
         used += m;
       }
     }
@@ -365,6 +396,7 @@ export class Sim {
   }
   // 墨の計算を dt 進める
   ink_(dt) {
+    if (!this.o.wash) return this.ink1(dt); // 字は1回で足りる。絵は濃淡の混ざり方が変わるので2回に分ける
     this.ink1(dt / 2);
     this.ink1(dt / 2);
   }
@@ -381,18 +413,22 @@ export class Sim {
         Pf,
         G,
         cap,
-        k,
+        ic,
+        th,
+        kx,
+        ky,
         dw,
         dp,
         dg,
         L,
         R
       } = this;
+    const eps = o.eps;
     let moved = 0;
-    const ab = Math.min(1, 12 * dt),
-      D = Math.min(.11, o.D * dt / 9 * (o.res / 3) ** 2),
+    const wash = o.wash,
+      ab = Math.min(1, 12 * dt),
+      D = Math.min(wash ? .11 : .21, o.D * dt / 9 * (o.res / 3) ** 2),
       ev = Math.exp(-o.evap * dt),
-      wash = o.wash,
       fx = 1 - Math.exp(-(wash ? .06 : o.fix) * dt);
     for (let y = 1; y < H - 1; y++) {
       if (R[y] < 0) continue;
@@ -423,19 +459,17 @@ export class Sim {
               dp[j] += m;
             }
           } // 濡れた所では、墨の粒が薄い方へ混ざる
-          const d = w[i] / cap[i] - w[j] / cap[j];
-          if (d < 1e-4 && d > -1e-4) continue;
+          const d = w[i] * ic[i] - w[j] * ic[j];
+          if (d < eps && d > -eps) continue;
           const s = d > 0 ? i : j,
             t = d > 0 ? j : i,
-            ws = w[s] / cap[s],
-            g = Math.min(1.3, G[s] / (w[s] + S[s] + .03));
-          const kt = k[t] / 1.6,
-            th = (.03 + .2 * (kt < 1 ? 1 - kt : 0)) * (.35 + 2.2 * g);
-          if (ws < th && w[t] < .02) continue; // 乾いた所へは、十分に濡れてからしか進まない。膠が多いほど進みにくい
+            ws = w[s] * ic[s];
           let mob = ws * 1.4 - .05;
           if (mob <= 0) continue;
+          const g = Math.min(1.3, G[s] / (w[s] + S[s] + .03));
+          if (w[t] < .02 && ws < th[t] * (.35 + 2.2 * g)) continue; // 乾いた所へは、十分に濡れてからしか進まない。膠が多いほど進みにくい
           if (mob > 1) mob = 1;
-          const f = D * (d > 0 ? d : -d) * 2 * k[i] * k[j] / (k[i] + k[j]) * mob / (1 + 3 * g * g);
+          const f = D * (d > 0 ? d : -d) * (q ? ky[i] : kx[i]) * mob / (1 + 3 * g * g);
           if (f < 1e-6) continue;
           const r = Math.min(.24, f / w[s]),
             m = Pm[s] * r * (1 - o.filter),

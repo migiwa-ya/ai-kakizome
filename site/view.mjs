@@ -1,4 +1,4 @@
-import { Sim, PAPERS, BRUSHES } from '/sim.mjs';
+import { Sim, PAPERS, BRUSHES, points } from '/sim.mjs';
 const EMB = typeof host === 'undefined' ? null : host; // チャットの中で動くとき
 const $ = i => document.getElementById(i),
   id = new URLSearchParams(location.search).get('id') || location.pathname.split('/').pop(),
@@ -22,20 +22,7 @@ let rec,
   wet = null,
   ripple = 0;
 const pic = () => rec.kind === 'picture';
-const raf = () => new Promise(r => requestAnimationFrame(r)),
-  pts = o => o.points.map(q => {
-    const t = q[5] || 0,
-      a = (q[6] || 0) * Math.PI / 180;
-    return {
-      x: q[0],
-      y: q[1],
-      p: q[2],
-      v: q[3],
-      hold: q[4],
-      lx: t * Math.cos(a),
-      ly: t * Math.sin(a)
-    };
-  });
+const raf = () => new Promise(r => requestAnimationFrame(r));
 function makeFelt() {
   felt = document.createElement('canvas');
   felt.width = CW;
@@ -422,7 +409,7 @@ async function run(fast) {
         continue;
       }
       if (o.thought) thought = o.thought;
-      const P = pts(o),
+      const P = points(o),
         a = P[0];
       if (!fast()) {
         const l0 = [hand?.lx || 0, hand?.ly || 0],
@@ -448,10 +435,18 @@ async function run(fast) {
           await raf();
         }
       } else if (o.drop) S.drop(...o.drop);
-      let i = 0;
+      let i = 0,
+        last = performance.now();
+      const breathe = async () => {
+        if (performance.now() - last < 30) return;
+        if (leaping) percent(k / rec.ops.length);
+        await raf();
+        last = performance.now();
+      };
       for (const _ of S.strokeGen(P, o.speed)) {
         if (!live()) return;
-        if (++i % ps.sub === 0 && !fast()) {
+        if (fast()) await breathe();
+        else if (++i % ps.sub === 0) {
           hand = {
             x: S.root.x,
             y: S.root.y,
@@ -473,14 +468,16 @@ async function run(fast) {
         ly: e.ly
       };
       const n = Math.round(rec.wait * 60);
-      for (let j = 0, q = Math.ceil(n / ps.dry), still = false; j < n; j += q) {
+      for (let j = 0, q, still = false; j < n; j += q) {
         if (!live()) return;
+        q = fast() ? 6 : Math.ceil(n / ps.dry);
         for (let m = 0; m < Math.min(q, n - j) && !still; m++) {
           S.ink_(1 / 60);
           if ((j + m) % 6 === 5) still = S.calm((n - j - m - 1) / 60);
         }
         if (still && fast()) break;
-        if (!fast()) {
+        if (fast()) await breathe();
+        else {
           draw();
           await raf();
         }
@@ -493,6 +490,7 @@ async function run(fast) {
     }
     if (live() && rec.done && k >= rec.ops.length) {
       hand = null;
+      S.touch(0, 0, S.W - 1, S.H - 1);
       if (fast()) {
         ending = 1;
         draw();
@@ -520,13 +518,15 @@ let skipping = false,
 function bar() {
   if (taping) return;
   const s = !rec ? '' : !rec.done ? 'writing' : running || ending < 1 ? 'playing' : 'done';
-  for (const i of ['img', 'paper', 'mov']) $(i).disabled = !rec?.done;
-  $('skip').disabled = s === 'done';
-  $('share').hidden = !rec?.done || !navigator.canShare;
   if (s === state) return;
   state = s;
+  // いまできることだけを出す。保存は、仕上がってから
+  for (const i of ['img', 'mov', 'paper', 'again']) $(i).hidden = s !== 'done';
+  $('skip').hidden = s !== 'playing';
+  $('skip').disabled = false;
+  $('share').hidden = s !== 'done' || !navigator.canShare;
   const d = rec && pic() ? '描' : '書';
-  text('msg', s === 'writing' ? `AIがまだ${d}いています。${d}き終わると、画像と動画を保存できます。` : s === 'playing' ? '再生の途中でも、仕上がった画像を保存できます。動画は、書く様子を録るので1〜2分かかります。'.replace('書', d) : s === 'done' ? '仕上がりました。画像はすぐ保存できます。動画は、書く様子を録るので1〜2分かかります。'.replace('書', d) : '');
+  text('msg', s === 'writing' ? `AIがまだ${d}いています。${d}き終わると、画像と動画を保存できます。` : s === 'playing' ? `${d}く様子を再生しています。画像と動画は、仕上がると保存できます。` : s === 'done' ? `仕上がりました。画像はすぐ保存できます。動画は、${d}く様子を録るので1〜2分かかります。` : '');
 }
 const text = (i, t) => {
   $(i).textContent = t;
@@ -613,7 +613,9 @@ async function poll() {
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) skipping = true;
       }
       side();
-      await run(() => skipping);
+      lookAhead();
+      if (skipping && rec.done) await jump();
+      else if (!leaping) await run(() => skipping);
     }
   } catch (e) {
     console.error(e);
@@ -635,20 +637,66 @@ $('again').onclick = async () => {
   await restart();
   run(() => skipping);
 };
-$('skip').onclick = () => {
-  skipping = true;
-};
-const finish = async () => {
-  if (ending < 1 || running) {
+// 仕上がりの絵は、ページを開いたときから裏で計算しておく。使えないブラウザでは、その場で計算する
+let ahead = null, ready = null, part = 0, leaping = false;
+function lookAhead() {
+  if (EMB || ahead === false || ready) return;
+  const stop = () => {
+    ahead?.terminate();
+    ahead = false;
+  };
+  try {
+    if (!ahead) {
+      ahead = new Worker('/ahead.mjs', { type: 'module' });
+      ahead.onerror = stop;
+      ahead.onmessage = ({ data }) => {
+        part = data.part;
+        if (data.rgba) {
+          ready = data.rgba;
+          stop();
+        }
+      };
+    }
+    ahead.postMessage(rec);
+  } catch {
+    stop();
+  }
+}
+const percent = p => text('msg', `仕上げています… ${Math.floor(p * 100)}%`);
+async function jump() {
+  if (leaping || ending >= 1) return;
+  leaping = true;
+  $('skip').disabled = true;
+  percent(ready ? 1 : ahead ? part : k / rec.ops.length);
+  try {
+    if (ahead || ready) {
+      gen++;
+      while (running) await raf();
+      while (ahead && !ready) {
+        percent(part);
+        await raf();
+      }
+      if (ready) {
+        og.putImageData(new ImageData(ready, S.W, S.H), 0, 0);
+        S.dirty = null;
+        hand = null;
+        ripple = 0;
+        k = rec.ops.length;
+        ending = 1;
+        draw();
+        return;
+      }
+      reset();
+    }
     skipping = true;
-    text('msg', '仕上がりまで進めています。そのままお待ちください。');
-    await raf();
+    if (!running) await run(() => skipping);
     while (running) await raf();
-    ending = 1;
-    draw();
+  } finally {
+    leaping = false;
     bar();
   }
-};
+}
+$('skip').onclick = jump;
 // 画像：テーマと紙だけを、大きく描き直す。only なら紙だけ
 const blob = only => new Promise(r => {
   const z = 2,
@@ -704,11 +752,9 @@ const saved = async (p, t) => {
   }
 };
 $('img').onclick = async () => {
-  await finish();
   await saved(save(await blob(), 'ai-kakizome.png'), '画像を保存しました。');
 };
 $('paper').onclick = async () => {
-  await finish();
   await saved(save(await blob(true), 'ai-kakizome-paper.png'), '紙だけの画像を保存しました。');
 };
 let movie;
@@ -755,7 +801,6 @@ $('mov').onclick = async () => {
 };
 $('share').onclick = async () => {
   try {
-    await finish();
     const f = new File([movie || (await blob())], movie ? 'ai-kakizome.' + (movie.type.includes('mp4') ? 'mp4' : 'webm') : 'ai-kakizome.png', {
         type: movie?.type || 'image/png'
       }),

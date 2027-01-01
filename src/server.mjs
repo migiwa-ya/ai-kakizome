@@ -67,6 +67,7 @@ const files = {
     '/write': 'write.html',
     '/sim.mjs': 1,
     '/view.mjs': 1,
+    '/ahead.mjs': 1,
     '/write.mjs': 1,
     '/index.mjs': 1,
     '/style.css': 1,
