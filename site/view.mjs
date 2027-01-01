@@ -665,7 +665,7 @@ async function poll() {
   } catch (e) {
     console.error(e);
   }
-  if (!gone && (!rec?.done || k < rec.ops.length)) setTimeout(poll, 3000);
+  if (!gone && !rec?.done) setTimeout(poll, 3000); // 仕上がった作品は、もう取りに行かない
 }
 async function restart() {
   gen++;

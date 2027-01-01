@@ -55,6 +55,8 @@ async function view() {
   ok('スマホの幅からはみ出さない', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.route('**/r/*', q => q.fulfill({ status: 404, body: '' }));
   await p.goto(view_url); await p.waitForFunction(() => document.getElementById('words').textContent.includes('一'));
+  await p.click('#skip'); await done(); await p.waitForTimeout(4500);
+  ok('サーバーから消えた作品を飛ばしても、消えたとは言わない', await p.textContent('#words') === `「${begin.words}」` && !(await p.isVisible('#reason0')) && await p.isVisible('#img'));
   await p.goto(base); ok('サーバーから消えても、このブラウザには残る', (await p.textContent('#list')).includes('一'));
   if (process.argv.includes('--movie')) { await p.goto(view_url); await p.click('#skip'); await p.waitForSelector('#mov:not([hidden])'); const [d] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('#mov')]), f = path.join(OUT, d.suggestedFilename()); await d.saveAs(f); ok('動画を保存できる：' + d.suggestedFilename(), fs.statSync(f).size > 100000); }
   await x.close();
