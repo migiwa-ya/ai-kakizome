@@ -51,7 +51,7 @@ async function view() {
   await p.click('#again'); await p.waitForSelector('#skip:not([hidden])'); const t0 = Date.now(); await p.click('#skip'); await done();
   ok(`計算が済んでいれば、すぐ仕上がる（${Date.now() - t0} ミリ秒）`, Date.now() - t0 < 1500);
   ok('ボタンは、作品のすぐ下にある', await p.evaluate(() => { const c = document.getElementById('c').getBoundingClientRect(), m = document.getElementById('img').getBoundingClientRect(), t = document.getElementById('theme').getBoundingClientRect(); return m.top >= c.bottom && m.top - c.bottom < 40 && t.top > m.bottom; }));
-  for (const i of ['img', 'paper']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#' + i)]); await d.saveAs(path.join(OUT, i + '.png')); ok(d.suggestedFilename() + ' を保存できる', fs.statSync(path.join(OUT, i + '.png')).size > 50000); }
+  for (const i of ['img', 'paper']) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#' + i)]); await d.saveAs(path.join(OUT, i + '.jpg')); ok(d.suggestedFilename() + ' を保存できる', fs.statSync(path.join(OUT, i + '.jpg')).size > 50000); }
   ok('スマホの幅からはみ出さない', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.route('**/r/*', q => q.fulfill({ status: 404, body: '' }));
   await p.goto(view_url); await p.waitForFunction(() => document.getElementById('words').textContent.includes('一'));

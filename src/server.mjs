@@ -68,6 +68,7 @@ const files = {
     '/sim.mjs': 1,
     '/view.mjs': 1,
     '/ahead.mjs': 1,
+    '/mp4.mjs': 1,
     '/write.mjs': 1,
     '/index.mjs': 1,
     '/style.css': 1,

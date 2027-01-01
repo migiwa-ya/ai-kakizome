@@ -1,12 +1,14 @@
 import { Sim, PAPERS, BRUSHES, points, drying } from '/sim.mjs';
+import { mp4 } from '/mp4.mjs';
 const EMB = typeof host === 'undefined' ? null : host; // チャットの中で動くとき
 const $ = i => document.getElementById(i),
   id = new URLSearchParams(location.search).get('id') || location.pathname.split('/').pop(),
-  cv = $('c'),
-  g = cv.getContext('2d'),
   CW = 1080,
   CH = 1350,
   MIN = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Harano Aji Mincho",serif';
+let cv = $('c'),
+  g = cv.getContext('2d'),
+  tape = null; // 動画を作る間、コマを受け取る所
 let rec,
   S,
   off,
@@ -22,7 +24,7 @@ let rec,
   wet = null,
   ripple = 0;
 const pic = () => rec.kind === 'picture';
-const raf = () => new Promise(r => requestAnimationFrame(r));
+const raf = () => tape ? tape() : new Promise(r => requestAnimationFrame(r));
 function makeFelt() {
   felt = document.createElement('canvas');
   felt.width = CW;
@@ -87,6 +89,9 @@ function wrap(t, w) {
   return o;
 }
 function draw() {
+  if (!tape) paint();
+}
+function paint() {
   flush();
   const {
       PW,
@@ -526,7 +531,7 @@ function bar() {
   $('skip').disabled = false;
   $('share').hidden = s !== 'done' || !navigator.canShare;
   const d = rec && pic() ? '描' : '書';
-  text('msg', s === 'writing' ? `AIがまだ${d}いています。${d}き終わると、画像と動画を保存できます。` : s === 'playing' ? `${d}く様子を再生しています。画像と動画は、仕上がると保存できます。` : s === 'done' ? `仕上がりました。画像はすぐ保存できます。動画は、${d}く様子を録るので1〜2分かかります。` : '');
+  text('msg', s === 'writing' ? `AIがまだ${d}いています。${d}き終わると、画像と動画を保存できます。` : s === 'playing' ? `${d}く様子を再生しています。画像と動画は、仕上がると保存できます。` : s === 'done' ? `仕上がりました。画像はすぐ保存できます。動画は、作るのに少し時間がかかります。` : '');
 }
 const text = (i, t) => {
   $(i).textContent = t;
@@ -733,7 +738,7 @@ const blob = only => new Promise(r => {
   q.imageSmoothingQuality = 'high';
   flush();
   q.drawImage(off, m, top, w, h);
-  c.toBlob(r, 'image/png');
+  c.toBlob(r, 'image/jpeg', .92);
 });
 const save = async (b, n) => {
   if (EMB) return EMB.download(b, n);
@@ -752,20 +757,84 @@ const saved = async (p, t) => {
   }
 };
 $('img').onclick = async () => {
-  await saved(save(await blob(), 'ai-kakizome.png'), '画像を保存しました。');
+  await saved(save(await blob(), 'ai-kakizome.jpg'), '画像を保存しました。');
 };
 $('paper').onclick = async () => {
-  await saved(save(await blob(true), 'ai-kakizome-paper.png'), '紙だけの画像を保存しました。');
+  await saved(save(await blob(true), 'ai-kakizome-paper.jpg'), '紙だけの画像を保存しました。');
 };
 let movie;
+// 動画を、画面では再生せずに、できるだけ速く作る。使えないブラウザでは null を返す
+async function encode() {
+  if (!window.VideoEncoder) return null;
+  const fps = 30, conf = { width: CW, height: CH, bitrate: 1.5e6, framerate: fps, avc: { format: 'avc' } };
+  let codec;
+  for (const c of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']) if (!codec && (await VideoEncoder.isConfigSupported({ ...conf, codec: c }).catch(() => null))?.supported) codec = c;
+  if (!codec) return null;
+  const frames = [], show = [cv, g], turn = new MessageChannel();
+  let avcC, err, n = 0, k0 = 0, last = performance.now(), wake;
+  turn.port1.onmessage = () => wake?.();
+  const rest = () => new Promise(r => { wake = r; turn.port2.postMessage(0); });
+  const enc = new VideoEncoder({
+    output: (c, m) => {
+      if (m?.decoderConfig?.description) {
+        const d = m.decoderConfig.description;
+        avcC = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice() : new Uint8Array(d).slice();
+      }
+      const data = new Uint8Array(c.byteLength);
+      c.copyTo(data);
+      if (frames.length && c.timestamp <= frames.at(-1).t) err = new Error('コマの順番が違う');
+      frames.push({ data, key: c.type === 'key', t: c.timestamp });
+    },
+    error: e => { err = e; }
+  });
+  try {
+    enc.configure({ ...conf, codec });
+    await restart();
+    cv = document.createElement('canvas');
+    cv.width = CW;
+    cv.height = CH;
+    g = cv.getContext('2d');
+    // 画面の1コマは 1/60 秒。2回に1回だけ描いて、毎秒30コマにする
+    tape = async () => {
+      if (err) throw err;
+      if (k0++ % 2 === 0) {
+        paint();
+        const f = new VideoFrame(cv, { timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(f, { keyFrame: n++ % 60 === 0 });
+        f.close();
+      }
+      while (enc.encodeQueueSize > 4 && !err) await new Promise(r => setTimeout(r, 2));
+      if (performance.now() - last > 30) {
+        text('msg', `動画を作っています… ${Math.min(99, Math.floor(100 * k / rec.ops.length))}%`);
+        await rest();
+        last = performance.now();
+      }
+    };
+    await run(() => false);
+    for (let i = 0; i < 300; i++) await tape(); // 仕上がりを5秒見せる
+    await enc.flush();
+    if (err || !avcC || frames.length !== n) throw err || new Error('コマが足りない');
+    return mp4({ width: CW, height: CH, fps, avcC, frames });
+  } finally {
+    tape = null;
+    [cv, g] = show;
+    turn.port1.close();
+    if (enc.state !== 'closed') enc.close();
+  }
+}
 async function record() {
   const mime = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  const made = await encode().catch(e => console.warn('動画を速く作れないので、録画します', e));
+  if (made) {
+    draw();
+    return movie = made;
+  }
   if (!mime) throw new Error('このブラウザでは、動画を作れません。');
   await restart();
   draw();
   const mr = new MediaRecorder(cv.captureStream(30), {
       mimeType: mime,
-      videoBitsPerSecond: 6e6
+      videoBitsPerSecond: 2e6
     }),
     ch = [];
   mr.ondataavailable = e => ch.push(e.data);
@@ -788,7 +857,7 @@ async function record() {
 }
 $('mov').onclick = async () => {
   busy(true);
-  text('msg', '動画を作っています。書き終わるまで、このページを開いたままにしてください。');
+  text('msg', '動画を作っています。できるまで、このページを開いたままにしてください。');
   try {
     const b = movie || (await record()),
       mp4 = b.type.includes('mp4');
@@ -801,8 +870,8 @@ $('mov').onclick = async () => {
 };
 $('share').onclick = async () => {
   try {
-    const f = new File([movie || (await blob())], movie ? 'ai-kakizome.' + (movie.type.includes('mp4') ? 'mp4' : 'webm') : 'ai-kakizome.png', {
-        type: movie?.type || 'image/png'
+    const f = new File([movie || (await blob())], movie ? 'ai-kakizome.' + (movie.type.includes('mp4') ? 'mp4' : 'webm') : 'ai-kakizome.jpg', {
+        type: movie?.type || 'image/jpeg'
       }),
       d = {
         text: rec.post_text + '\n' + location.origin,
